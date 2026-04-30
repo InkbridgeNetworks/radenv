@@ -14,3 +14,13 @@ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE."""
+
+import importlib
+import pkgutil
+from pathlib import Path
+
+ignore = ["registry.py"]
+
+for _, mod, _ in pkgutil.iter_modules([str(Path(__file__).parent)]):
+    if mod not in ignore:
+        importlib.import_module(f"{__package__}.{mod}")
