@@ -38,6 +38,7 @@ services:
       apt-get update && \
       source /tmp/env-setup.sh && \
       export TEST_PROJECT_NAME=${COMPOSE_PROJECT_NAME} && \
+      export TEST_SOURCE_CONTAINER=homeserver && \
       ln -sf /etc/raddb/mods-available/json /etc/raddb/mods-enabled/json && \
       ln -sf /etc/raddb/mods-available/sql /etc/raddb/mods-enabled/sql && \
       exec /docker-entrypoint.sh "$@"
@@ -63,6 +64,7 @@ services:
       apt-get update && \
       source /tmp/env-setup.sh && \
       export TEST_PROJECT_NAME=${COMPOSE_PROJECT_NAME} && \
+      export TEST_SOURCE_CONTAINER=freeradius && \
       ln -sf /etc/raddb/mods-available/radius /etc/raddb/mods-enabled/radius && \
       exec /docker-entrypoint.sh "$@"
     <<: *id001

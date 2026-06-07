@@ -26,6 +26,7 @@ import os
 import signal
 import sys
 from pathlib import Path
+import yaml
 
 from src import ExitCodes, logging_helper
 from src.states.state_tools import generate_states
@@ -44,6 +45,9 @@ logging_helper.setup_logging()
 logger = logging_helper.get_logger()
 
 codes: list = []
+enable_container_logs: bool = True
+
+
 async def cleanup_and_shutdown(task: asyncio.Task | None = None) -> None:
     """
     Clean up the tasks by cancelling them all and waiting for them to finish.
@@ -118,24 +122,39 @@ def build_tests(
 
     tests = []
 
+    match listener_type:
+        case ListenerType.FILE:
+            listener_suffix = ".txt"
+        case ListenerType.SOCKET:
+            listener_suffix = ".sock"
+        case _:
+            raise ValueError(f"Unsupported listener type: {listener_type}")
+
+    with open(compose_file, "r", encoding="utf-8") as compose_stream:
+        _compose_services = list(
+            (yaml.safe_load(compose_stream) or {}).get("services") or {}
+        )
+
+    def build_listener_dests(test_name: str) -> dict[str, Path]:
+        if not _compose_services:
+            return {
+                test_name: Path(listener_dir, f"{test_name}{listener_suffix}")
+            }
+
+        return {
+            service_name: Path(
+                listener_dir,
+                f"{test_name}-{service_name}{listener_suffix}",
+            )
+            for service_name in _compose_services
+        }
+
     if isinstance(config, Path) and config.is_dir():
         for test_file in config.glob("*.yml"):
             test_name = project_name if project_name else f"{test_file.stem}-{compose_file.stem}"
             test_logger = create_test_logger(test_name, compose_file.stem)
 
-            match listener_type:
-                case ListenerType.SOCKET:
-                    test_listener_path = Path(
-                        listener_dir, test_name + ".sock"
-                    )
-                case ListenerType.FILE:
-                    test_listener_path = Path(
-                        listener_dir, test_name + ".txt"
-                    )
-                case _:
-                    raise ValueError(
-                        f"Unsupported listener type: {listener_type}"
-                    )
+            test_listener_dests = build_listener_dests(test_name)
 
             try:
                 timeout, states = generate_states(
@@ -147,7 +166,7 @@ def build_tests(
                         states=states,
                         compose_file=compose_file,
                         timeout=timeout,
-                        listener_dest=test_listener_path,
+                        listener_dests=test_listener_dests,
                         detail_level=VERBOSE_LEVEL,
                         loop=loop,
                         logger=test_logger,
@@ -170,19 +189,7 @@ def build_tests(
                 test_name = f"custom_test-{compose_file.stem}"
             test_logger = create_test_logger(test_name, compose_file.stem)
 
-            match listener_type:
-                case ListenerType.SOCKET:
-                    test_listener_path = Path(
-                        listener_dir, test_name + ".sock"
-                    )
-                case ListenerType.FILE:
-                    test_listener_path = Path(
-                        listener_dir, test_name + ".txt"
-                    )
-                case _:
-                    raise ValueError(
-                        f"Unsupported listener type: {listener_type}"
-                    )
+            test_listener_dests = build_listener_dests(test_name)
 
             timeout, states = generate_states(
                 loop, config, test_name, test_logger, seed=seed
@@ -193,7 +200,7 @@ def build_tests(
                     states=states,
                     compose_file=compose_file,
                     timeout=timeout,
-                    listener_dest=test_listener_path,
+                    listener_dests=test_listener_dests,
                     detail_level=VERBOSE_LEVEL,
                     loop=loop,
                     logger=test_logger,

@@ -39,6 +39,7 @@ services:
       apt-get update && \
       source /tmp/env-setup.sh && \
       export TEST_PROJECT_NAME=${COMPOSE_PROJECT_NAME} && \
+      export TEST_SOURCE_CONTAINER=freeradius && \
       ln -sf /etc/raddb/mods-available/json /etc/raddb/mods-enabled/json && \
       ln -sf /etc/raddb/mods-available/sql /etc/raddb/mods-enabled/sql && \
       ln -sf /etc/raddb/mods-available/linelog_test_framework /etc/raddb/mods-enabled/linelog_test_framework && \

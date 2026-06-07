@@ -23,6 +23,7 @@ from enum import Enum
 import logging
 from pathlib import Path
 import platform
+from typing import Any
 
 import aiofiles
 import json
@@ -57,11 +58,13 @@ class Listener(ABC):
         listener_dest: Path,
         msg_queue: asyncio.Queue,
         ready_future: asyncio.Future,
+        source_metadata: dict[str, str] | None = None,
         logger: logging.Logger = logging_helper.get_logger(),
     ) -> None:
         self.listener_dest = listener_dest
         self.msg_queue = msg_queue
         self.ready_future = ready_future
+        self.source_metadata = source_metadata or {}
         self.logger = logger
         super().__init__()
 
@@ -115,7 +118,32 @@ class Listener(ABC):
         self.logger.debug("Processing message: %s", message)
 
         try:
-            self.msg_queue.put_nowait(json.loads(message))
+            msg_json = json.loads(message)
+            if not isinstance(msg_json, dict):
+                self.logger.warning(
+                    "Ignoring non-object JSON message from %s: %s",
+                    self.listener_dest,
+                    msg_json,
+                )
+                return
+
+            if self.source_metadata:
+                event_source = dict(msg_json.get("event_source") or {})
+                if "source" in msg_json:
+                    event_source.setdefault("emitter_source", msg_json.get("source"))
+                for key, value in self.source_metadata.items():
+                    if key in event_source and event_source[key] != value:
+                        self.logger.debug(
+                            "Overwriting event_source[%r] from container (%r -> %r)",
+                            key, event_source[key], value,
+                        )
+                event_source.update(self.source_metadata)
+                msg_json["event_source"] = event_source
+
+                # Keep backward compatibility for existing qualifiers that reference `source`.
+                msg_json["source"] = self.source_metadata.get("container")
+
+            self.msg_queue.put_nowait(msg_json)
         except json.JSONDecodeError as e:
             self.logger.warning(
                 "Failed to decode message as JSON: %s. Error: %s",
@@ -186,6 +214,8 @@ class SocketListener(Listener):
             self.listener_dest.chmod(0o777)
         except PermissionError as e:
             self.logger.error("Permission error starting listener: %s", e)
+            if not self.ready_future.done():
+                self.ready_future.set_exception(e)
             return
 
         self.logger.debug("Listener started, setting ready future.")
@@ -205,7 +235,7 @@ class FileListener(Listener):
     """
 
     listener_fr_config: Path = Path("linelog_file")
-    listener_source: aiofiles.threadpool.text.AsyncTextIOWrapper = None
+    listener_source: Any = None
 
     async def start(self) -> None:
         """
@@ -341,5 +371,6 @@ class FileListener(Listener):
                 backup_path,
             )
             self.listener_dest.rename(backup_path)
+            return True
 
         return await super().stop()

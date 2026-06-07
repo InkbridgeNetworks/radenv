@@ -19,7 +19,7 @@ linelog {
         }
 
         unix {
-                filename = "/var/run/test.sock"
+                filename = "/var/run/multi-server/$ENV{TEST_PROJECT_NAME}-$ENV{TEST_SOURCE_CONTAINER}.sock"
                 pool {
                         start = 1
                         min = 1
@@ -44,7 +44,7 @@ linelog log_unix_sock {
 
 
         unix {
-                filename = "/var/run/test.sock"
+                filename = "/var/run/multi-server/$ENV{TEST_PROJECT_NAME}-$ENV{TEST_SOURCE_CONTAINER}.sock"
                 pool {
                         start = 1
                         min = 1

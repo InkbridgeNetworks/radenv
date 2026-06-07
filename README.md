@@ -14,9 +14,16 @@ The files stored in the `environments/` directory just docker compose configs th
 The container(s) running FreeRADIUS will need a `linelog` config that will write to a unix socket, and a unix socket mounted to the container as follows:
 ```
 volumes:
-- ${LISTENER_DIR}/${COMPOSE_PROJECT_NAME}.sock:/path/inside/container.sock
+- ${LISTENER_DIR}/:/var/run/multi-server/
 ...
 ```
+
+Each FreeRADIUS container should export `TEST_SOURCE_CONTAINER` (for example, the compose service name). The framework then builds one listener per service and expects each container to write to:
+
+- `${TEST_PROJECT_NAME}-${TEST_SOURCE_CONTAINER}.sock` in socket mode
+- `${TEST_PROJECT_NAME}-${TEST_SOURCE_CONTAINER}.txt` in file mode
+
+Events are tagged by the listener with source metadata (`source` and `event_source.container`) so checks can qualify by container without relying on container-side payload fields.
 
 Docker compose creates a default network for each group of containers it orchestrates. This is generated randomly from a pool of available subnets when the group of containers is created. To resolve this, there is a script that will export the test subnet to `TEST_SUBNET` in a container. This is useful for FreeRADIUS as it will let you use `ipaddr = $ENV{TEST_SUBNET}` in `clients.conf`. The script is located at `data/freeradius/env-setup.sh` and can be used by mounting it to the container in the config and running it in the entrypoint:
 ```

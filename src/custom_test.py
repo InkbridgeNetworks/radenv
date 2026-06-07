@@ -89,7 +89,7 @@ class Test:
     A class to represent a multi-server test.
     """
 
-    listener: Listener
+    listeners: dict[str, Listener]
 
     def __init__(
         self,
@@ -97,7 +97,7 @@ class Test:
         states: list[State],
         compose_file: Path,
         timeout: float,
-        listener_dest: Path,
+        listener_dests: dict[str, Path],
         detail_level: int,
         loop: asyncio.AbstractEventLoop,
         logger: logging.Logger = None,
@@ -115,25 +115,50 @@ class Test:
         self.force_build = force_build
         self.log_dir = log_dir
         self.queue: asyncio.Queue = asyncio.Queue()
-        self.listener_task: asyncio.Task = None
+        self.listener_tasks: list[asyncio.Task] = []
         if project_name is None:
             project_name = self.name
         self.client = DockerClient(
             compose_files=[self.compose_file], compose_project_name=project_name
         )
-        self.__ready_future: asyncio.Future = self.loop.create_future()
-        match listener_dest.suffix:
-            case ".sock":
-                self.listener = SocketListener(
-                    listener_dest, self.queue, self.__ready_future, self.logger
-                )
-            case ".txt":
-                self.listener = FileListener(
-                    listener_dest, self.queue, self.__ready_future, self.logger
-                )
+        self.listeners = {}
+        for source_name, listener_dest in listener_dests.items():
+            ready_future = self.loop.create_future()
+
+            source_metadata = {
+                "container": source_name,
+                "stream": listener_dest.name,
+            }
+
+            match listener_dest.suffix:
+                case ".sock":
+                    listener = SocketListener(
+                        listener_dest,
+                        self.queue,
+                        ready_future,
+                        source_metadata=source_metadata,
+                        logger=self.logger,
+                    )
+                case ".txt":
+                    listener = FileListener(
+                        listener_dest,
+                        self.queue,
+                        ready_future,
+                        source_metadata=source_metadata,
+                        logger=self.logger,
+                    )
+                case _:
+                    raise ValueError(
+                        f"Unsupported listener destination: {listener_dest}"
+                    )
+
+            self.listeners[source_name] = listener
 
         # Set the environment variable for the listener config to use
-        os.environ["TEST_LOGGER_CONFIG"] = str(self.listener.listener_fr_config)
+        if not self.listeners:
+            raise ValueError("At least one listener destination must be provided.")
+        first_listener = next(iter(self.listeners.values()))
+        os.environ["TEST_LOGGER_CONFIG"] = str(first_listener.listener_fr_config)
 
         self.logging_task: asyncio.Task = None
         self.container_logging_tasks = []
@@ -152,13 +177,18 @@ class Test:
         """
         self.logger.info("Setting up test: %s", self.name)
 
-        self.listener_task = self.loop.create_task(self.listener.start())
+        self.listener_tasks = [
+            self.loop.create_task(listener.start())
+            for listener in self.listeners.values()
+        ]
 
-        # Wait for the listener to be ready
-        await self.__ready_future
+        # Wait for all listeners to be ready
+        await asyncio.gather(*(l.ready_future for l in self.listeners.values()))
 
         self.logger.info(
-            "Listener is ready. Beginning test setup for %s.", self.name
+            "Listeners are ready (%d). Beginning test setup for %s.",
+            len(self.listeners),
+            self.name,
         )
 
         # Build Docker Compose services only if forced or if any
@@ -276,15 +306,16 @@ class Test:
         else:
             self.logger.debug("All containers have been stopped.")
 
-        if self.listener_task:
-            self.listener_task.cancel()
+        for task in self.listener_tasks:
+            task.cancel()
             try:
-                await self.listener_task
+                await task
             except asyncio.CancelledError:
                 pass
 
-        # Shut down the listener
-        await self.listener.stop()
+        # Shut down listeners
+        for listener in self.listeners.values():
+            await listener.stop()
 
         self.logger.info("Cleanup complete for test: %s", self.name)
 
