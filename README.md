@@ -52,6 +52,9 @@ states:
             password: testpass
     verify:                                     # Configs for verifying the behaviour of FR in the state
       timeout: 15                               # The timeout for this state/sub-test
+      timeout_mode: bound                       # bound: the state completes once every rule that requires a trigger to fire has matched
+                                                # window: the state runs for the whole timeout. Use window when the state has a never_fire rule
+                                                # Defaults to bound
       triggers:
       - request_sent:                           # A trigger to watch 
           pattern:                              # A validation rule with configs/params

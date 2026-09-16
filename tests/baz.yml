@@ -44,6 +44,7 @@ states:
             password: testpass
     verify:
       timeout: 15
+      timeout_mode: window
       trigger_mode: unordered
       triggers:
       - request_backlog:

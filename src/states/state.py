@@ -22,7 +22,7 @@ from collections.abc import Callable
 import logging
 
 from src import logging_helper
-from src.Validator import Validator
+from src.Validator import TimeoutMode, Validator
 
 
 class State:
@@ -36,6 +36,7 @@ class State:
     def __init__(
         self,
         name: str,
+        timeout_mode: TimeoutMode,
         description: str = "",
         actions: list[callable] | None = None,  # TODO: "actions" or "events"?
         rules_map: dict | None = None,
@@ -64,6 +65,7 @@ class State:
 
         self.validator = Validator(
             rules_map if rules_map is not None else {},
+            timeout_mode,
             self.state_completed,
             self.logger,
         )
@@ -76,9 +78,10 @@ class State:
         )
 
         self.logger.debug(
-            "State initialized with %d actions and timeout of %d seconds.",
+            "State initialized with %d actions, a timeout of %d seconds, and timeout_mode %s",
             len(self.actions),
             self.timeout,
+            timeout_mode.value,
         )
 
     async def enter_state(self) -> None:

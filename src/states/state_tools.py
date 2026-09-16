@@ -31,6 +31,7 @@ from src.rules.rules_tools import (
     generate_rules_map,
 )
 from src.states.state import State
+from src.Validator import TimeoutMode
 
 
 def generate_states(
@@ -69,9 +70,10 @@ def generate_states(
 
     states = []
     for state_config in state_configs:
-        states.append(
-            State(
+        try:
+            state = State(
                 name=state_config.get("name", "Unnamed State"),
+                timeout_mode=state_config["timeout_mode"],
                 description=state_config.get("description", ""),
                 actions=state_config.get("actions", []),
                 rules_map=state_config.get("rules_map", {}),
@@ -79,7 +81,9 @@ def generate_states(
                 loop=loop,
                 logger=test_logger,
             )
-        )
+        except ValueError as e:
+            raise ValueError(f"Invalid state '{state_config['name']}': {e}") from e
+        states.append(state)
 
     if state_order in ["random", "unordered", "shuffle"]:
         # Shuffle the states randomly
@@ -118,6 +122,9 @@ def parse_test_configs(
             - name (str): Name of the state.
             - description (str): Description of the state.
             - timeout (int): Timeout for the state.
+            - timeout_mode (TimeoutMode): Whether the timeout is the longest wait
+              for the rules of the state (bound) or the whole run of the state
+              (window).
             - actions (list[callable]): List of actions to perform in the state.
             - rules_map (dict): Mapping of triggers to validation patterns.
 
@@ -151,6 +158,9 @@ def parse_test_configs(
         state_config["name"] = state_name
         state_config["description"] = state.get("description", "")
         state_config["timeout"] = state.get("verify", {}).get("timeout", 15)
+        state_config["timeout_mode"] = TimeoutMode(
+            state.get("verify", {}).get("timeout_mode", TimeoutMode.BOUND.value)
+        )
 
         # Parse the actions
         actions = []

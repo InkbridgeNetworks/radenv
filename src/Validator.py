@@ -21,6 +21,7 @@ Validator object
 
 import asyncio
 import copy
+from enum import Enum
 import logging
 
 from termcolor import colored
@@ -39,6 +40,21 @@ class MissingRuleError(Exception):
         self.attribute = attribute
 
 
+class TimeoutMode(Enum):
+    """
+    Whether the timeout of a state is the longest wait for the rules of
+    the state, or the whole run of the state.
+    """
+
+    #  The state completes when every rule that requires a trigger to fire
+    #  has matched.  The timeout is the longest time that the state waits
+    #  for the rules to match.
+    BOUND = "bound"
+    #  The state runs for the whole timeout, so the state checks a rule
+    #  that requires a trigger never to fire over the whole timeout.
+    WINDOW = "window"
+
+
 class Validator:
     """
     Validator class that will take care of all of the trigger validation
@@ -47,6 +63,7 @@ class Validator:
     def __init__(
         self,
         rules_map: dict,
+        timeout_mode: TimeoutMode,
         state_completed: asyncio.Future,
         logger: logging.Logger = logging_helper.get_logger(),
     ) -> None:
@@ -61,6 +78,13 @@ class Validator:
         #  alongside what we wanted.
         #
         self.__seen_values: dict[str, list[str]] = {}
+        #
+        #  The rules that the state still waits on, as (trigger, rule)
+        #  pairs.  The constructor adds every rule that requires a trigger
+        #  to fire, and validate() removes the rule when the rule matches.
+        #
+        self.__pending_rules: set[tuple[str, str]] = set()
+        absence_rules: list[str] = []
 
         for key in self.__rules_map.keys():
             for rule in self.__rules_map[key]:
@@ -70,6 +94,7 @@ class Validator:
                     if key not in self.__passed_rules:
                         self.__passed_rules[key] = []
                     self.__passed_rules[key].append(rule.friendly_str)
+                    absence_rules.append(f"{key}: {rule.friendly_str}")
                 elif rule.friendly_str.startswith("may_"):
                     # May rules are not tracked
                     continue
@@ -77,9 +102,44 @@ class Validator:
                     if key not in self.__failed_rules:
                         self.__failed_rules[key] = []
                     self.__failed_rules[key].append(rule.friendly_str)
+                    self.__pending_rules.add((key, rule.friendly_str))
 
+        #
+        #  A bound state completes when __pending_rules is empty.  The set
+        #  must therefore hold at least one rule at the start.  A rule that
+        #  requires a trigger never to fire would also go unchecked once the
+        #  set empties, so a bound state rejects never_fire and fail rules.
+        #
+        if timeout_mode is TimeoutMode.BOUND:
+            if not self.__pending_rules:
+                raise ValueError(
+                    "timeout_mode: bound waits for the rules that require a"
+                    " trigger to fire, and the state does not define such a"
+                    " rule. Set timeout_mode: window to run the state for the"
+                    " whole timeout"
+                )
+            if absence_rules:
+                raise ValueError(
+                    "timeout_mode: bound completes the state once every rule"
+                    " that requires a trigger to fire has matched, so the"
+                    " state does not check a never_fire or fail rule. Set"
+                    " timeout_mode: window. Affected rules:"
+                    f" {', '.join(absence_rules)}"
+                )
+
+        self.__timeout_mode = timeout_mode
         self.__state_completed = state_completed
         self.__logger = logger
+
+    @property
+    def satisfied(self) -> bool:
+        """
+        Whether every rule that requires a trigger to fire has matched.
+
+        Returns:
+            bool: True when __pending_rules is empty.
+        """
+        return not self.__pending_rules
 
     @property
     def unmatched_rules(self) -> dict:
@@ -217,6 +277,7 @@ class Validator:
                         and friendly_str in self.__failed_rules[attribute]
                     ):
                         self.__failed_rules[attribute].remove(friendly_str)
+                        self.__pending_rules.discard((attribute, friendly_str))
 
                         # Clean up if no more failed rules for this attribute
                         if len(self.__failed_rules[attribute]) == 0:
@@ -274,6 +335,25 @@ class Validator:
                     self.__logger.debug(
                         "Message validation skipped (no rules): %s", e
                     )
+                    continue
+
+                #
+                #  A bound state does not wait for anything once
+                #  __pending_rules is empty, so the validator completes the
+                #  state now rather than at the timeout.  The timeout can fire
+                #  while the validator task waits on the queue, so
+                #  __state_completed may already hold a result.
+                #
+                if (
+                    self.__timeout_mode is TimeoutMode.BOUND
+                    and self.satisfied
+                    and not self.__state_completed.done()
+                ):
+                    self.__logger.info(
+                        "Completing the state, every rule that requires a"
+                        " trigger to fire has matched"
+                    )
+                    self.__state_completed.set_result(True)
             except asyncio.TimeoutError:
                 continue
 
