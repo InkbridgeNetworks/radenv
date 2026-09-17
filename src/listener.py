@@ -203,6 +203,31 @@ class FileListener(Listener):
     listener_fr_config: Path = Path("linelog_file")
     listener_source: aiofiles.threadpool.text.AsyncTextIOWrapper = None
 
+    async def __read_whole_lines(self) -> None:
+        """
+        Process the whole lines that the file has gained.
+
+        "async for line in self.listener_source" does not guarantee the
+        line ends in a newline.  We can sometimes read a partial line.
+        The fix is to check the line we read ends in a newline.  If the
+        line is not terminated, we don't advance the position in the
+        file, and wait for the rest of the line to be written.
+        """
+        while True:
+            position = await self.listener_source.tell()
+
+            line = await self.listener_source.readline()
+            if not line:
+                return
+
+            if not line.endswith("\n"):
+                await self.listener_source.seek(position)
+                return
+
+            message = line.strip()
+            self.logger.debug("Received message: %s", message)
+            self.__process_message(message)
+
     def __process_message(self, message: str) -> None:
         """
         Processes a single message and puts it into the message queue.
@@ -282,12 +307,7 @@ class FileListener(Listener):
                                 self.listener_dest,
                             )
                             # Process any lines already in the file when it's first created
-                            async for line in self.listener_source:
-                                message = line.strip()
-                                self.logger.debug(
-                                    "Received message: %s", message
-                                )
-                                self.__process_message(message)
+                            await self.__read_whole_lines()
 
                             self.logger.debug(
                                 "Processed all existing lines in file %s",
@@ -311,12 +331,7 @@ class FileListener(Listener):
                                 self.listener_dest,
                             )
                             if self.listener_source:
-                                async for line in self.listener_source:
-                                    message = line.strip()
-                                    self.logger.debug(
-                                        "Received message: %s", message
-                                    )
-                                    self.__process_message(message)
+                                await self.__read_whole_lines()
 
                                 self.logger.debug(
                                     "Processed all new lines in file %s",
