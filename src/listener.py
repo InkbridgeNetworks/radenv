@@ -73,6 +73,15 @@ class Listener(ABC):
             "start method must be implemented by subclasses."
         )
 
+    async def catch_up(self) -> None:
+        """
+        Queue every message that has arrived and is not on the queue yet.
+
+        A listener that is told about a message as the message arrives has
+        nothing to catch up on, so this does nothing by default.
+        """
+        return
+
     async def stop(self) -> bool:
         """
         Stops and cleans up the listener.
@@ -227,6 +236,17 @@ class FileListener(Listener):
             message = line.strip()
             self.logger.debug("Received message: %s", message)
             self.__process_message(message)
+
+    async def catch_up(self) -> None:
+        """
+        Queue every whole line that the file has gained.
+
+        The watcher reports a change after the change happened, so a line
+        can be in the file without the watcher having reported the line
+        yet.  Reading the file here queues that line.
+        """
+        if self.listener_source:
+            await self.__read_whole_lines()
 
     def __process_message(self, message: str) -> None:
         """

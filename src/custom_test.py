@@ -29,6 +29,7 @@ from python_on_whales import DockerClient
 from src import ExitCodes, logging_helper
 from src.states.state import State
 from src.listener import Listener, SocketListener, FileListener
+from src.Validator import MissingRuleError
 
 
 def create_test_logger(name: str, env_name: str) -> logging.Logger:
@@ -347,24 +348,10 @@ class Test:
                 "Processing state: %s - %s", state.name, state.description
             )
 
-            # Register new validator for the current state
-            # Clear the message queue to avoid processing old messages
-            self.logger.debug("Clearing message queue for new state.")
-            while not self.queue.empty():
-                try:
-                    self.queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    break
-
-            # Next, setup the state's validator
+            # Register new validator for the current state.  The queue is
+            # empty, because the state before this one took every message
+            # that had arrived when the state ended.
             self.logger.debug("Setting up validator for state: %s", state.name)
-            if self.validation_task:
-                # Swap out the previous validation task
-                self.validation_task.cancel()
-                try:
-                    await self.validation_task
-                except asyncio.CancelledError:
-                    pass
             self.validation_task = self.loop.create_task(
                 state.validator.start_validating(self.queue)
             )
@@ -378,6 +365,30 @@ class Test:
             await state.wait_for_completion()
 
             self.logger.info("State completed: %s", state.name)
+
+            # The watcher reports a change after the change happened, so a
+            # trigger can arrive during the state without the validator of
+            # the state having seen it.  Stop the validator, then hand it
+            # every message that arrived while the state ran, so that a
+            # trigger belongs to the state it arrived in.  This leaves the
+            # queue empty for the next state.
+            self.validation_task.cancel()
+            try:
+                await self.validation_task
+            except asyncio.CancelledError:
+                pass
+
+            await self.listener.catch_up()
+            while not self.queue.empty():
+                trigger, value = self.queue.get_nowait()
+                try:
+                    state.validator.validate(trigger, value)
+                except MissingRuleError:
+                    self.logger.debug(
+                        "State %s has no rules for trigger %s",
+                        state.name,
+                        trigger,
+                    )
 
             # Get the results string and code from the validator
             result_str = state.validator.get_results_str(self.detail_level > 0)
