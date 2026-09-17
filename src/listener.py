@@ -298,6 +298,13 @@ class FileListener(Listener):
 
         # Wait for the file to be created and start reading from it
         try:
+            # awatch reports a path with every symlink along it resolved,
+            # so compare against the destination with the links resolved
+            # too.  A destination under /tmp or /var on a Mac reaches the
+            # file through a link, and comparing the paths as given never
+            # matches, which silently drops every change.
+            watched_path = self.listener_dest.resolve()
+
             self.logger.debug(
                 "Starting to watch for changes in %s",
                 self.listener_dest.parent,
@@ -310,7 +317,7 @@ class FileListener(Listener):
                     change_type, change_path = change
 
                     # Only process modifications to the log file
-                    if Path(change_path) != self.listener_dest:
+                    if Path(change_path).resolve() != watched_path:
                         continue
 
                     match change_type:
