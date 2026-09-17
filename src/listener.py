@@ -22,7 +22,6 @@ import asyncio
 from enum import Enum
 import logging
 from pathlib import Path
-import platform
 
 import aiofiles
 from watchfiles import awatch, Change
@@ -309,10 +308,7 @@ class FileListener(Listener):
                 "Starting to watch for changes in %s",
                 self.listener_dest.parent,
             )
-            async for changes in awatch(
-                self.listener_dest.parent,
-                force_polling=platform.system() == "Darwin",
-            ):  # macOS requires polling
+            async for changes in awatch(self.listener_dest.parent):
                 for change in changes:
                     change_type, change_path = change
 
@@ -326,14 +322,21 @@ class FileListener(Listener):
                                 "Detected addition of file %s",
                                 self.listener_dest,
                             )
-                            self.listener_source = await aiofiles.open(
-                                self.listener_dest, mode="r", encoding="utf-8"
-                            )
-                            self.logger.debug(
-                                "Opened listener source for file %s",
-                                self.listener_dest,
-                            )
-                            # Process any lines already in the file when it's first created
+                            # Some watchers report an append to an existing
+                            # file as Change.added.  Opening the file again
+                            # would queue every line a second time, so open
+                            # the file only when listener_source is None.
+                            if not self.listener_source:
+                                self.listener_source = await aiofiles.open(
+                                    self.listener_dest,
+                                    mode="r",
+                                    encoding="utf-8",
+                                )
+                                self.logger.debug(
+                                    "Opened listener source for file %s",
+                                    self.listener_dest,
+                                )
+
                             await self.__read_whole_lines()
 
                             self.logger.debug(
@@ -389,6 +392,10 @@ class FileListener(Listener):
                 "Closing listener source for file %s", self.listener_dest
             )
             await self.listener_source.close()
+            # listener_source holding a handle means the handle is open,
+            # which the watch loop relies on to decide whether to open the
+            # file.  Reading a closed handle raises.
+            self.listener_source = None
 
         # Backup the file before removing it
         if self.listener_dest.exists():
