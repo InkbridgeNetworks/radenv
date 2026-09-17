@@ -43,7 +43,6 @@ def build_rule(
     controls = rules.control_methods()
 
     normalized_condition = condition.lower()
-    normalized_condition = normalized_condition.removeprefix("may_")
 
     logger.debug("Normalized condition: %s", normalized_condition)
 

@@ -22,18 +22,6 @@ states:
             range:
               minimum: 4
               maximum: 10
-      - request_complete:
-          may_pattern:
-            reg_pattern: (\w+) request complete
-      - request_state_reapable:
-          may_pattern:
-            reg_pattern: (\w+) request reapable
-      - request_state_cancel:
-          may_pass:
-            msg: "may_pass should always pass"
-      - foo:
-          may_never_fire:
-            msg: "may_foo should not have fired"
   state_2:
     description: Introduce 100% packet loss on the radius server
     host:
@@ -57,6 +45,3 @@ states:
       - request_complete:
           fail:
             msg: "Request complete should not have fired"
-      - request_sent:
-          may_pattern:
-            reg_pattern: (\w+) request sent

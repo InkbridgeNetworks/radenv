@@ -95,9 +95,6 @@ class Validator:
                         self.__passed_rules[key] = []
                     self.__passed_rules[key].append(rule.friendly_str)
                     absence_rules.append(f"{key}: {rule.friendly_str}")
-                elif rule.friendly_str.startswith("may_"):
-                    # May rules are not tracked
-                    continue
                 else:
                     if key not in self.__failed_rules:
                         self.__failed_rules[key] = []
