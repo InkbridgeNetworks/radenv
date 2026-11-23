@@ -117,6 +117,8 @@ class SetupFailureTest(unittest.IsolatedAsyncioTestCase):
 
         self.test.listener.start = start
         self.test.client.compose.config.return_value.services = {}
+        # Run "true up --detach" in place of "docker compose up --detach".
+        self.test.client.client_config.docker_compose_cmd = ["true"]
         with self.assertRaisesRegex(RuntimeError, "cleanup"):
             await self.run_test()
 

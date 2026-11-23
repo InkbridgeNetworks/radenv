@@ -98,6 +98,7 @@ def build_tests(
     force_build: bool = False,
     project_name: str | None = None,
     log_dir: Path = Path("logs"),
+    setup_timeout: float = 300.0,
 ) -> list[Test]:
     """
     Build a list of Test objects from the configuration.
@@ -108,6 +109,8 @@ def build_tests(
           containing the config.
         compose_file (Path): Path to the Docker Compose file.
         seed (int | None): Seed for randomizing test states.
+        setup_timeout (float): Longest time in seconds that the setup of
+          each test may take, not counting image builds.
 
     Returns:
         list[Test]: List of Test objects.
@@ -155,6 +158,7 @@ def build_tests(
                         force_build=force_build,
                         project_name=project_name,
                         log_dir=log_dir,
+                        setup_timeout=setup_timeout,
                     )
                 )
             except ValueError as e:
@@ -201,6 +205,7 @@ def build_tests(
                     force_build=force_build,
                     project_name=project_name,
                     log_dir=log_dir,
+                    setup_timeout=setup_timeout,
                 )
             )
         except ValueError as e:
@@ -298,6 +303,7 @@ def main(
                     force_build=kwargs.get("force_build", False),
                     project_name=kwargs.get("project_name"),
                     log_dir=kwargs.get("log_dir", Path("logs")),
+                    setup_timeout=kwargs.get("setup_timeout", 300.0),
                 )
 
                 # Create the test task group
@@ -319,6 +325,7 @@ def main(
                 force_build=kwargs.get("force_build", False),
                 project_name=kwargs.get("project_name"),
                 log_dir=kwargs.get("log_dir", Path("logs")),
+                setup_timeout=kwargs.get("setup_timeout", 300.0),
             )
 
             # Create the test task group
@@ -474,6 +481,15 @@ def parse_args(args=None, prog=__package__) -> argparse.Namespace:
         help="Docker Compose project name. Defaults to <test-name>-<compose-file-stem>.",
     )
     parser.add_argument(
+        "--setup-timeout",
+        dest="setup_timeout",
+        type=float,
+        default=300.0,
+        help="Longest time in seconds that the setup of each test may take, "
+             "not counting image builds.  radenv reports a test whose setup "
+             "takes longer as a timeout (exit code 2).  Defaults to 300.",
+    )
+    parser.add_argument(
         "--enable-container-logs",
         dest="enable_container_logs",
         action=argparse.BooleanOptionalAction,
@@ -591,6 +607,7 @@ def interface() -> None:
                 force_build=parsed_args.force_build,
                 project_name=parsed_args.project_name,
                 log_dir=log_dir,
+                setup_timeout=parsed_args.setup_timeout,
             )
         else:
             ret = main(
@@ -601,6 +618,7 @@ def interface() -> None:
                 force_build=parsed_args.force_build,
                 project_name=parsed_args.project_name,
                 log_dir=log_dir,
+                setup_timeout=parsed_args.setup_timeout,
             )
 
     else:
@@ -612,6 +630,7 @@ def interface() -> None:
             force_build=parsed_args.force_build,
             project_name=parsed_args.project_name,
             log_dir=log_dir,
+            setup_timeout=parsed_args.setup_timeout,
         )
 
     # Return default exit code
