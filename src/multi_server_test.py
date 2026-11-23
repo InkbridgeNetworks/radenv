@@ -39,6 +39,7 @@ DEBUG_LEVEL = 0
 VERBOSE_LEVEL = 0
 
 listener_dir: Path = None
+enable_container_logs: bool = True
 
 logging_helper.setup_logging()
 logger = logging_helper.get_logger()

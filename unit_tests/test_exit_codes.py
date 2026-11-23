@@ -88,8 +88,6 @@ class WorstTest(unittest.TestCase):
         self.assertIs(ExitCodes.worst([0, 2]), ExitCodes.TIMEOUT)
 
 
-@mock.patch.object(multi_server_test, "enable_container_logs", True,
-                   create=True)
 class RunTestsTest(unittest.IsolatedAsyncioTestCase):
     """
     run_tests() returns the highest exit code among its tests.
@@ -125,8 +123,6 @@ class RunTestsTest(unittest.IsolatedAsyncioTestCase):
             ExitCodes.GENERAL_EXCEPTION)
 
 
-@mock.patch.object(multi_server_test, "enable_container_logs", True,
-                   create=True)
 class MainTest(unittest.TestCase):
     """
     main() returns the highest exit code of all runs, even when an
