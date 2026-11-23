@@ -247,12 +247,7 @@ async def run_tests(tests: list[Test]) -> int:
         else:
             task_exit_codes.append(task.result())
 
-    # Exit with appropriate code based on test results
-    if any (code == ExitCodes.GENERAL_EXCEPTION for code in task_exit_codes):
-        return ExitCodes.GENERAL_EXCEPTION
-    if any (code == ExitCodes.VALIDATION_FAILURE for code in task_exit_codes):
-        return ExitCodes.VALIDATION_FAILURE
-    return ExitCodes.SUCCESS
+    return ExitCodes.worst(task_exit_codes)
 
 
 def main(
@@ -351,10 +346,11 @@ def main(
 
     logger.info("Multi-server tests completed.")
 
-    if ExitCodes.SUCCESS in codes:
-        return ExitCodes.SUCCESS
-    else:
-        return ExitCodes.VALIDATION_FAILURE
+    # A signal stopped the loop before any run recorded a code.
+    if not codes:
+        return ExitCodes.GENERAL_EXCEPTION
+
+    return ExitCodes.worst(codes)
 
 def parse_args(args=None, prog=__package__) -> argparse.Namespace:
     """

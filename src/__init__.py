@@ -19,9 +19,24 @@ import enum
 
 class ExitCodes(enum.IntEnum):
     """
-        Framework exit codes
+        Framework exit codes.  A higher code is a worse outcome, and
+        worst() relies on that order.
     """
     SUCCESS = 0
     VALIDATION_FAILURE = 1
     TIMEOUT = 2
     GENERAL_EXCEPTION = 3
+
+    @classmethod
+    def worst(cls, codes: list["ExitCodes"]) -> "ExitCodes":
+        """
+        Combine the exit codes of several tests or runs into one exit code.
+
+        Args:
+            codes (list[ExitCodes]): The exit code of each test or run.
+
+        Returns:
+            ExitCodes: The highest code, as an ExitCodes member, or
+            SUCCESS when codes is empty.
+        """
+        return cls(max(codes, default=cls.SUCCESS))
