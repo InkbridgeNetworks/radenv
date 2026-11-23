@@ -29,6 +29,7 @@ from pathlib import Path
 from unittest import mock
 
 from src.custom_test import Test
+from unit_tests.fakes import FakeMonitor
 
 
 def setUpModule() -> None:
@@ -67,6 +68,7 @@ class SetupFailureTest(unittest.IsolatedAsyncioTestCase):
             listener_dest=Path(tmp.name, "unit.sock"),
             detail_level=0,
             loop=asyncio.get_running_loop(),
+            monitor=FakeMonitor(asyncio.get_running_loop()),
         )
 
         # Replace Docker with a client whose cleanup fails, as cleanup
@@ -117,6 +119,8 @@ class SetupFailureTest(unittest.IsolatedAsyncioTestCase):
 
         self.test.listener.start = start
         self.test.client.compose.config.return_value.services = {}
+        # Run "true up --detach" in place of "docker compose up --detach".
+        self.test.client.client_config.docker_compose_cmd = ["true"]
         with self.assertRaisesRegex(RuntimeError, "cleanup"):
             await self.run_test()
 

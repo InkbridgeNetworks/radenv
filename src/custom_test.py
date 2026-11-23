@@ -25,8 +25,10 @@ from pathlib import Path
 import re
 
 from python_on_whales import DockerClient
+from python_on_whales.exceptions import DockerException
 
 from src import ExitCodes, logging_helper
+from src.crash_monitor import CrashMonitor
 from src.states.state import State
 from src.listener import Listener, SocketListener, FileListener
 from src.Validator import MissingRuleError
@@ -85,6 +87,12 @@ def create_container_logger(name: str, log_dir: Path = Path("logs")) -> logging.
 
     return logger
 
+class SetupTimeoutError(Exception):
+    """
+    Setup of a test did not finish within the setup timeout of the test.
+    """
+
+
 class Test:
     """
     A class to represent a multi-server test.
@@ -105,6 +113,8 @@ class Test:
         force_build: bool = False,
         project_name: str | None = None,
         log_dir: Path = Path("logs"),
+        monitor: CrashMonitor | None = None,
+        setup_timeout: float = 300.0,
     ) -> None:
         self.name = name
         self.states = states
@@ -115,12 +125,16 @@ class Test:
         self.detail_level = detail_level
         self.force_build = force_build
         self.log_dir = log_dir
+        self.setup_timeout = setup_timeout
         self.queue: asyncio.Queue = asyncio.Queue()
         self.listener_task: asyncio.Task = None
         if project_name is None:
             project_name = self.name
         self.client = DockerClient(
             compose_files=[self.compose_file], compose_project_name=project_name
+        )
+        self.monitor = monitor or CrashMonitor(
+            project_name, self.loop, self.logger, self.log_dir
         )
         self.__ready_future: asyncio.Future = self.loop.create_future()
         match listener_dest.suffix:
@@ -162,6 +176,26 @@ class Test:
 
     async def __setup_test(self, log_containers: bool) -> None:
         """
+        Set up the test within the setup timeout, not counting image builds.
+
+        Raises:
+            SetupTimeoutError: If setup takes longer than the setup timeout.
+        """
+        try:
+            async with asyncio.timeout(self.setup_timeout) as deadline:
+                await self.__start_environment(log_containers, deadline)
+        except TimeoutError as e:
+            if not deadline.expired():
+                raise
+            raise SetupTimeoutError(
+                f"Stopping test {self.name}, setup did not finish within "
+                f"{self.setup_timeout:g} seconds.  Use --setup-timeout to "
+                "raise the limit"
+            ) from e
+
+    async def __start_environment(self, log_containers: bool,
+                                  deadline: asyncio.Timeout) -> None:
+        """
         Sets up the test by initializing necessary resources.
 
         Args:
@@ -170,6 +204,8 @@ class Test:
                 error path captures logs unconditionally so a failed start
                 still leaves a diagnostic trail; the flag only controls the
                 steady-state streaming on a healthy start.
+            deadline (asyncio.Timeout): The setup timeout, which image
+                builds extend.
         """
         self.logger.info("Setting up test: %s", self.name)
 
@@ -188,7 +224,13 @@ class Test:
         ]
         if self.force_build or buildable:
             self.logger.info("Building images: %s", ", ".join(buildable) if buildable else "all")
+            build_started = self.loop.time()
             self.client.compose.build(buildable if buildable else None, quiet=True)
+            deadline.reschedule(
+                deadline.when() + self.loop.time() - build_started
+            )
+
+        await self.monitor.watch()
 
         # Start the Docker Compose services.
         #
@@ -198,14 +240,9 @@ class Test:
         # exit state of a crashed container is the main thing an
         # operator needs to diagnose the failure; letting the exception
         # propagate with no log files leaves them blind.
-        compose_up = partial(
-            self.client.compose.up,
-            detach=True,
-            quiet=True,
-        )
         up_exc: Exception | None = None
         try:
-            await self.loop.run_in_executor(None, compose_up)
+            await self.__compose_up()
         except Exception as e:
             up_exc = e
             self.logger.error("docker compose up failed: %s", e)
@@ -254,11 +291,44 @@ class Test:
             await asyncio.sleep(0.5)
             raise up_exc
 
+    async def __compose_up(self) -> None:
+        """
+        Run `docker compose up --detach`, and kill it if cancelled.
+
+        python_on_whales would run it in an executor thread, which cannot be
+        stopped and keeps radenv from exiting after the setup timeout.
+
+        Raises:
+            DockerException: If `docker compose up` fails.
+        """
+        args = [
+            str(arg) for arg in
+            self.client.client_config.docker_compose_cmd + ["up", "--detach"]
+        ]
+        process = await asyncio.create_subprocess_exec(
+            *args,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await process.communicate()
+        except BaseException:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+            raise
+
+        if process.returncode != 0:
+            raise DockerException(args, process.returncode, stdout, stderr)
+
     async def __teardown_test(self) -> None:
         """
         Cleans up resources used by the test, such as the listener task and socket file.
         """
         self.logger.info("Cleaning up test: %s", self.name)
+
+        await self.monitor.stop()
 
         if self.logging_task:
             self.logging_task.cancel()
@@ -333,14 +403,9 @@ class Test:
         """
         try:
             await self.__setup_test(log_containers)
-
-            test_task = self.loop.create_task(self.__run())
-            exit_code = await asyncio.wait_for(test_task, timeout=self.timeout)
-        except asyncio.TimeoutError:
-            self.logger.error(
-                "Test %s timed out after %.2f seconds", self.name, self.timeout
-            )
-            # Set exit code based on timeout error
+            exit_code = await self.__run_until_done()
+        except SetupTimeoutError as e:
+            self.logger.error("%s", e)
             exit_code = ExitCodes.TIMEOUT
         except BaseException:
             try:
@@ -353,6 +418,47 @@ class Test:
 
         # Return exit code based on test task
         return exit_code
+
+    async def __run_until_done(self) -> int:
+        """
+        Run the states until they finish, the monitor records a failure, or
+        the test times out.
+
+        Returns:
+            int: The states' exit code, VALIDATION_FAILURE, or TIMEOUT.
+        """
+        test_task = self.loop.create_task(self.__run())
+        failed = self.monitor.failed
+
+        done, _ = await asyncio.wait(
+            (test_task, failed),
+            timeout=self.timeout,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+
+        if test_task not in done:
+            test_task.cancel()
+            # Wait for the cancellation without raising CancelledError.
+            await asyncio.wait((test_task,))
+
+        if failed.done():
+            self.logger.error(
+                "Stopped test %s, a container or background command "
+                "failed: %s", self.name, failed.result()
+            )
+            if not test_task.cancelled() and test_task.exception():
+                self.logger.error(
+                    "Test %s also raised: %s", self.name, test_task.exception()
+                )
+            return ExitCodes.VALIDATION_FAILURE
+
+        if test_task not in done:
+            self.logger.error(
+                "Test %s timed out after %.2f seconds", self.name, self.timeout
+            )
+            return ExitCodes.TIMEOUT
+
+        return test_task.result()
 
     async def __run(self) -> int:
         """
