@@ -325,8 +325,14 @@ class Test:
             )
             # Set exit code based on timeout error
             exit_code = ExitCodes.TIMEOUT
-        finally:
-            await self.__teardown_test()
+        except BaseException:
+            try:
+                await self.__teardown_test()
+            except Exception as e:
+                self.logger.error("Cleanup of test %s failed: %s", self.name, e)
+            raise
+
+        await self.__teardown_test()
 
         # Return exit code based on test task
         return exit_code
