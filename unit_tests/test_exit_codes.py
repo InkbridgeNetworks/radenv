@@ -46,17 +46,23 @@ def tearDownModule() -> None:
 
 class FakeTest:
     """
-    A stand-in for Test.  run() returns the exit code or raises the
-    exception that the constructor received.
+    A stand-in for Test.  run() lets the event loop run turns times, then
+    returns the exit code or raises the exception that the constructor
+    received.
     """
 
-    def __init__(self, outcome: ExitCodes | Exception) -> None:
+    def __init__(self, outcome: ExitCodes | Exception, turns: int = 0) -> None:
         self.outcome = outcome
+        self.turns = turns
+        self.finished = False
 
     async def run(self, log_containers: bool = True) -> ExitCodes:
         """
         Return or raise the outcome given to the constructor.
         """
+        for _ in range(self.turns):
+            await asyncio.sleep(0)
+        self.finished = True
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome
@@ -164,6 +170,46 @@ class MainTest(unittest.TestCase):
 
     def test_exception(self) -> None:
         self.assertEqual(self.outcome(RuntimeError("boom")),
+                         ExitCodes.GENERAL_EXCEPTION)
+
+    def test_compose_directory_runs_every_file(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        Path(tmp.name, "a.yml").touch()
+        Path(tmp.name, "b.yml").touch()
+
+        # b.yml finishes long after a.yml, and its result must still count.
+        tests = {
+            "a": [FakeTest(ExitCodes.SUCCESS)],
+            "b": [FakeTest(ExitCodes.TIMEOUT, turns=50)],
+        }
+        with mock.patch.object(
+                multi_server_test, "build_tests",
+                side_effect=lambda loop, configs, compose_file, **_:
+                tests[compose_file.stem]):
+            self.assertEqual(multi_server_test.main(Path(tmp.name), {}),
+                             ExitCodes.TIMEOUT)
+
+    def test_exception_does_not_stop_other_compose_files(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        Path(tmp.name, "a.yml").touch()
+        Path(tmp.name, "b.yml").touch()
+
+        slow = FakeTest(ExitCodes.SUCCESS, turns=50)
+        tests = {"a": [FakeTest(RuntimeError("boom"))], "b": [slow]}
+        with mock.patch.object(
+                multi_server_test, "build_tests",
+                side_effect=lambda loop, configs, compose_file, **_:
+                tests[compose_file.stem]):
+            self.assertEqual(multi_server_test.main(Path(tmp.name), {}),
+                             ExitCodes.GENERAL_EXCEPTION)
+        self.assertTrue(slow.finished)
+
+    def test_empty_compose_directory(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.assertEqual(multi_server_test.main(Path(tmp.name), {}),
                          ExitCodes.GENERAL_EXCEPTION)
 
 

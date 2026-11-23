@@ -263,6 +263,26 @@ async def run_tests(tests: list[Test]) -> int:
     return ExitCodes.worst(task_exit_codes)
 
 
+async def run_compose_files(test_sets: list[list[Test]]) -> int:
+    """
+    Run the tests of each compose file at the same time.  An exception in
+    the tests of one compose file does not stop the others.
+
+    Args:
+        test_sets (list[list[Test]]): The tests of each compose file.
+
+    Returns:
+        int: The worst exit code of all compose files.
+    """
+    results = await asyncio.gather(
+        *(run_tests(tests) for tests in test_sets), return_exceptions=True
+    )
+    return ExitCodes.worst([
+        ExitCodes.GENERAL_EXCEPTION if isinstance(r, BaseException) else r
+        for r in results
+    ])
+
+
 def main(
     compose_source: Path,
     configs: Path | dict,
@@ -273,7 +293,8 @@ def main(
     Main function to run the multi-server tests.
 
     Args:
-        compose_source (Path): Path to the Docker Compose file.
+        compose_source (Path): A Docker Compose file, or a directory whose
+            compose files run at the same time.
         configs (Path | dict): Path to the test configuration file or a dictionary
             containing the config.
         **kwargs: Additional keyword arguments.
@@ -296,59 +317,41 @@ def main(
             )
 
         if compose_source.is_dir():
-            # Run tests for each compose file in the directory
-            for compose_file in compose_source.glob("*.yml"):
-                logger.info("Running tests for compose file: %s", compose_file)
-
-                # Generate the states from the config
-                tests = build_tests(
-                    loop,
-                    configs,
-                    compose_file,
-                    seed=kwargs.get("seed"),
-                    listener_type=listener_type,
-                    force_build=kwargs.get("force_build", False),
-                    project_name=kwargs.get("project_name"),
-                    log_dir=kwargs.get("log_dir", Path("logs")),
-                    setup_timeout=kwargs.get("setup_timeout", 300.0),
-                )
-
-                # Create the test task group
-                test_task = loop.create_task(run_tests(tests))
-
-                # Start the shutdown when the test completes
-                test_task.add_done_callback(
-                    lambda task: asyncio.create_task(cleanup_and_shutdown(task))
-                )
-
+            compose_files = sorted(compose_source.glob("*.yml"))
         elif compose_source.is_file():
-            # Generate the states from the config
-            tests = build_tests(
+            compose_files = [compose_source]
+        else:
+            compose_files = []
+
+        if not compose_files:
+            logger.error(
+                "Invalid compose source: %s. Must be a compose file or a "
+                "directory of compose files.",
+                compose_source,
+            )
+            return ExitCodes.GENERAL_EXCEPTION
+
+        test_sets = []
+        for compose_file in compose_files:
+            logger.info("Running tests for compose file: %s", compose_file)
+            test_sets.append(build_tests(
                 loop,
                 configs,
-                compose_source,
+                compose_file,
                 seed=kwargs.get("seed"),
                 listener_type=listener_type,
                 force_build=kwargs.get("force_build", False),
                 project_name=kwargs.get("project_name"),
                 log_dir=kwargs.get("log_dir", Path("logs")),
                 setup_timeout=kwargs.get("setup_timeout", 300.0),
-            )
+            ))
 
-            # Create the test task group
-            test_task = loop.create_task(run_tests(tests))
-
-            # Start the shutdown when the test completes
-            test_task.add_done_callback(
-                lambda task: asyncio.create_task(cleanup_and_shutdown(task))
-            )
-
-        else:
-            logger.error(
-                "Invalid compose source: %s. Must be a file or directory.",
-                compose_source,
-            )
-            return ExitCodes.GENERAL_EXCEPTION
+        # One task for all compose files, because cleanup_and_shutdown()
+        # cancels every other task.
+        test_task = loop.create_task(run_compose_files(test_sets))
+        test_task.add_done_callback(
+            lambda task: asyncio.create_task(cleanup_and_shutdown(task))
+        )
 
         # Run the event loop until all tasks are complete
         loop.run_forever()
