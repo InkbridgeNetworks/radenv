@@ -140,6 +140,26 @@ class Test:
         self.container_logging_tasks = []
         self.validation_task: asyncio.Task = None
 
+    async def __start_listener(self) -> None:
+        """
+        Start the listener, and wait until the listener is ready.
+
+        Raises:
+            RuntimeError: If the listener stops before the listener is ready.
+            Exception: Any error that the listener stored in the ready future.
+        """
+        self.listener_task = self.loop.create_task(self.listener.start())
+        await asyncio.wait(
+            (self.__ready_future, self.listener_task),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if not self.__ready_future.done():
+            raise RuntimeError(
+                f"Listener on {self.listener.listener_dest} stopped before "
+                "it was ready"
+            ) from self.listener_task.exception()
+        self.__ready_future.result()
+
     async def __setup_test(self, log_containers: bool) -> None:
         """
         Sets up the test by initializing necessary resources.
@@ -153,10 +173,7 @@ class Test:
         """
         self.logger.info("Setting up test: %s", self.name)
 
-        self.listener_task = self.loop.create_task(self.listener.start())
-
-        # Wait for the listener to be ready
-        await self.__ready_future
+        await self.__start_listener()
 
         self.logger.info(
             "Listener is ready. Beginning test setup for %s.", self.name
@@ -325,8 +342,14 @@ class Test:
             )
             # Set exit code based on timeout error
             exit_code = ExitCodes.TIMEOUT
-        finally:
-            await self.__teardown_test()
+        except BaseException:
+            try:
+                await self.__teardown_test()
+            except Exception as e:
+                self.logger.error("Cleanup of test %s failed: %s", self.name, e)
+            raise
+
+        await self.__teardown_test()
 
         # Return exit code based on test task
         return exit_code
