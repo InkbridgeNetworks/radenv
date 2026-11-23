@@ -190,6 +190,8 @@ class SocketListener(Listener):
             self.listener_dest.chmod(0o777)
         except PermissionError as e:
             self.logger.error("Permission error starting listener: %s", e)
+            if not self.ready_future.done():
+                self.ready_future.set_exception(e)
             return
 
         self.logger.debug("Listener started, setting ready future.")
