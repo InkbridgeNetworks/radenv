@@ -23,6 +23,8 @@ import re
 from typing import Union
 from python_on_whales import Container, docker
 
+from src.crash_monitor import CrashMonitor
+
 ValidContainer = Union[Container, str]
 
 EVENTS_MAP = {}  # A mapping of event names to their functions.
@@ -34,6 +36,7 @@ def run_command(
     logger: logging.Logger,
     test_name: str,
     detach: bool = False,
+    monitor: CrashMonitor | None = None,
 ) -> None:
     """
     Execute a command in a specified container.
@@ -42,6 +45,8 @@ def run_command(
         container (ValidContainer): The container to execute the command in.
         command (str): The command to execute.
         detach (bool, optional): Whether to run the command in detached mode. Defaults to False.
+        monitor (CrashMonitor | None, optional): Runs detached commands, and
+            records a failure if one exits non-zero.
 
     Raises:
         python_on_whales.exceptions.NoSuchContainer: If the container does not exist.
@@ -56,6 +61,9 @@ def run_command(
         command = command.replace(f"${{{match}}}", full_container_name)
 
     logger.debug("Running command in %s: %s", source, command)
+    if detach and monitor is not None:
+        monitor.run_detached(source, command)
+        return
     docker.execute(source, ["bash", "-c", command], detach=detach)
 
 

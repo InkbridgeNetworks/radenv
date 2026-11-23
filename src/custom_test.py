@@ -28,6 +28,7 @@ from python_on_whales import DockerClient
 from python_on_whales.exceptions import DockerException
 
 from src import ExitCodes, logging_helper
+from src.crash_monitor import CrashMonitor
 from src.states.state import State
 from src.listener import Listener, SocketListener, FileListener
 from src.Validator import MissingRuleError
@@ -112,6 +113,7 @@ class Test:
         force_build: bool = False,
         project_name: str | None = None,
         log_dir: Path = Path("logs"),
+        monitor: CrashMonitor | None = None,
         setup_timeout: float = 300.0,
     ) -> None:
         self.name = name
@@ -130,6 +132,9 @@ class Test:
             project_name = self.name
         self.client = DockerClient(
             compose_files=[self.compose_file], compose_project_name=project_name
+        )
+        self.monitor = monitor or CrashMonitor(
+            project_name, self.loop, self.logger, self.log_dir
         )
         self.__ready_future: asyncio.Future = self.loop.create_future()
         match listener_dest.suffix:
@@ -224,6 +229,8 @@ class Test:
             deadline.reschedule(
                 deadline.when() + self.loop.time() - build_started
             )
+
+        await self.monitor.watch()
 
         # Start the Docker Compose services.
         #
@@ -321,6 +328,8 @@ class Test:
         """
         self.logger.info("Cleaning up test: %s", self.name)
 
+        await self.monitor.stop()
+
         if self.logging_task:
             self.logging_task.cancel()
             try:
@@ -394,17 +403,9 @@ class Test:
         """
         try:
             await self.__setup_test(log_containers)
-
-            test_task = self.loop.create_task(self.__run())
-            exit_code = await asyncio.wait_for(test_task, timeout=self.timeout)
+            exit_code = await self.__run_until_done()
         except SetupTimeoutError as e:
             self.logger.error("%s", e)
-            exit_code = ExitCodes.TIMEOUT
-        except asyncio.TimeoutError:
-            self.logger.error(
-                "Test %s timed out after %.2f seconds", self.name, self.timeout
-            )
-            # Set exit code based on timeout error
             exit_code = ExitCodes.TIMEOUT
         except BaseException:
             try:
@@ -417,6 +418,47 @@ class Test:
 
         # Return exit code based on test task
         return exit_code
+
+    async def __run_until_done(self) -> int:
+        """
+        Run the states until they finish, the monitor records a failure, or
+        the test times out.
+
+        Returns:
+            int: The states' exit code, VALIDATION_FAILURE, or TIMEOUT.
+        """
+        test_task = self.loop.create_task(self.__run())
+        failed = self.monitor.failed
+
+        done, _ = await asyncio.wait(
+            (test_task, failed),
+            timeout=self.timeout,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+
+        if test_task not in done:
+            test_task.cancel()
+            # Wait for the cancellation without raising CancelledError.
+            await asyncio.wait((test_task,))
+
+        if failed.done():
+            self.logger.error(
+                "Stopped test %s, a container or background command "
+                "failed: %s", self.name, failed.result()
+            )
+            if not test_task.cancelled() and test_task.exception():
+                self.logger.error(
+                    "Test %s also raised: %s", self.name, test_task.exception()
+                )
+            return ExitCodes.VALIDATION_FAILURE
+
+        if test_task not in done:
+            self.logger.error(
+                "Test %s timed out after %.2f seconds", self.name, self.timeout
+            )
+            return ExitCodes.TIMEOUT
+
+        return test_task.result()
 
     async def __run(self) -> int:
         """

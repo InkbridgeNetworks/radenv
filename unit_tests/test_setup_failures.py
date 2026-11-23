@@ -29,6 +29,7 @@ from pathlib import Path
 from unittest import mock
 
 from src.custom_test import Test
+from unit_tests.fakes import FakeMonitor
 
 
 def setUpModule() -> None:
@@ -67,6 +68,7 @@ class SetupFailureTest(unittest.IsolatedAsyncioTestCase):
             listener_dest=Path(tmp.name, "unit.sock"),
             detail_level=0,
             loop=asyncio.get_running_loop(),
+            monitor=FakeMonitor(asyncio.get_running_loop()),
         )
 
         # Replace Docker with a client whose cleanup fails, as cleanup

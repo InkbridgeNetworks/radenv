@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 from src import ExitCodes, logging_helper
+from src.crash_monitor import CrashMonitor
 from src.states.state_tools import generate_states
 from src.custom_test import (
     Test,
@@ -142,8 +143,10 @@ def build_tests(
                     )
 
             try:
+                monitor = CrashMonitor(test_name, loop, test_logger, log_dir)
                 timeout, states = generate_states(
-                    loop, test_file, test_name, test_logger, seed=seed
+                    loop, test_file, test_name, test_logger, seed=seed,
+                    monitor=monitor,
                 )
                 tests.append(
                     Test(
@@ -158,6 +161,7 @@ def build_tests(
                         force_build=force_build,
                         project_name=project_name,
                         log_dir=log_dir,
+                        monitor=monitor,
                         setup_timeout=setup_timeout,
                     )
                 )
@@ -189,8 +193,10 @@ def build_tests(
                         f"Unsupported listener type: {listener_type}"
                     )
 
+            monitor = CrashMonitor(test_name, loop, test_logger, log_dir)
             timeout, states = generate_states(
-                loop, config, test_name, test_logger, seed=seed
+                loop, config, test_name, test_logger, seed=seed,
+                monitor=monitor,
             )
             tests.append(
                 Test(
@@ -205,6 +211,7 @@ def build_tests(
                     force_build=force_build,
                     project_name=project_name,
                     log_dir=log_dir,
+                    monitor=monitor,
                     setup_timeout=setup_timeout,
                 )
             )

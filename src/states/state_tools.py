@@ -27,6 +27,7 @@ from pathlib import Path
 import yaml
 from src.events.event_tools import get_events
 from src import logging_helper
+from src.crash_monitor import CrashMonitor
 from src.rules.rules_tools import (
     generate_rules_map,
 )
@@ -40,6 +41,7 @@ def generate_states(
     test_name: str,
     test_logger: logging.Logger,
     seed: int | None = None,
+    monitor: CrashMonitor | None = None,
 ) -> tuple[float, list[State]]:
     """
     Generate a list of states for testing.
@@ -51,6 +53,7 @@ def generate_states(
         test_name (str): Name of the test.
         test_logger (logging.Logger): Logger for the test.
         seed (int | None): Seed for randomizing test states.
+        monitor (CrashMonitor | None): Passed to actions that take a monitor.
 
     Returns:
         timeout (float): Timeout for the test.
@@ -62,7 +65,8 @@ def generate_states(
     try:
         # TODO: Should the test logger be used here?
         timeout, state_order, state_configs = parse_test_configs(
-            config, test_name, logger=logging_helper.get_logger()
+            config, test_name, logger=logging_helper.get_logger(),
+            monitor=monitor,
         )
     except ValueError as e:
         # TODO: Log the error to the correct logger
@@ -105,7 +109,8 @@ def generate_states(
 
 
 def parse_test_configs(
-    config: Path | dict, test_name: str, logger: logging.Logger
+    config: Path | dict, test_name: str, logger: logging.Logger,
+    monitor: CrashMonitor | None = None,
 ) -> tuple[float, str, list[dict]]:
     """
     Parse the test configuration file.
@@ -113,6 +118,7 @@ def parse_test_configs(
     Args:
         config (Path | dict): Path to the configuration file or a dictionary containing the config.
         test_name (str): Name of the test.
+        monitor (CrashMonitor | None): Passed to actions that take a monitor.
 
     Returns:
         float: Timeout for the test.
@@ -191,6 +197,10 @@ def parse_test_configs(
                     # if the function takes a test_name parameter, add it
                     if "test_name" in func.__code__.co_varnames:
                         params["test_name"] = test_name
+
+                    # if the function takes a monitor parameter, add it
+                    if "monitor" in func.__code__.co_varnames:
+                        params["monitor"] = monitor
 
                     # If the function takes a logger parameter, set a default logger
                     if "logger" in func.__code__.co_varnames:

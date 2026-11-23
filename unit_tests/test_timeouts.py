@@ -29,6 +29,7 @@ from unittest import mock
 
 from src import ExitCodes
 from src.custom_test import Test
+from unit_tests.fakes import FakeMonitor
 
 
 def setUpModule() -> None:
@@ -74,6 +75,7 @@ class TimeoutTest(unittest.IsolatedAsyncioTestCase):
             listener_dest=Path(tmp.name, "unit.sock"),
             detail_level=0,
             loop=loop,
+            monitor=FakeMonitor(loop),
         )
         self.test.client = mock.Mock()
         self.test.client.compose.ps.return_value = []
