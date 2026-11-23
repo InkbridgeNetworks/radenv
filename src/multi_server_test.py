@@ -39,6 +39,7 @@ DEBUG_LEVEL = 0
 VERBOSE_LEVEL = 0
 
 listener_dir: Path = None
+enable_container_logs: bool = True
 
 logging_helper.setup_logging()
 logger = logging_helper.get_logger()
@@ -496,6 +497,7 @@ def interface() -> None:
     if parsed_args.debug:
         logging_helper.add_debug_logging()
 
+        global DEBUG_LEVEL
         DEBUG_LEVEL = parsed_args.debug
         logger.info("Debug mode enabled. Debug level: %d", DEBUG_LEVEL)
 
