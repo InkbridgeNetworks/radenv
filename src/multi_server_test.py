@@ -497,6 +497,7 @@ def interface() -> None:
     if parsed_args.debug:
         logging_helper.add_debug_logging()
 
+        global DEBUG_LEVEL
         DEBUG_LEVEL = parsed_args.debug
         logger.info("Debug mode enabled. Debug level: %d", DEBUG_LEVEL)
 
