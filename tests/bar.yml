@@ -7,7 +7,7 @@ states:
       radius-client:
         actions:
         - access_request:
-            # target: freeradius
+            target: freeradius
             secret: testing123
             username: testuser
             password: testpass
