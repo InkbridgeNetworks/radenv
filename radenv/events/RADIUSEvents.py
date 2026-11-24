@@ -27,6 +27,20 @@ ValidContainer = Union[Container, str]
 EVENTS_MAP = {}  # A mapping of event names to their functions.
 
 
+def address(source: ValidContainer, target: ValidContainer) -> str:
+    """
+    Return the address of target on a network that source shares, or the
+    name of target if they share none.  Docker DNS cannot resolve a
+    container name longer than 63 characters.
+    """
+    source_networks = docker.container.inspect(source).network_settings.networks
+    target_networks = docker.container.inspect(target).network_settings.networks
+    for name, network in target_networks.items():
+        if name in source_networks and network.ip_address:
+            return network.ip_address
+    return str(target)
+
+
 def access_request(
     source: ValidContainer,
     target: ValidContainer,
@@ -51,7 +65,8 @@ def access_request(
         target,
         username,
     )
-    command = f"echo {password} | radtest {username} {password} {target} 0 {secret} || true"
+    command = (f"echo {password} | radtest {username} {password} "
+               f"{address(source, target)} 0 {secret} || true")
 
     docker.execute(source, ["bash", "-c", command], detach=True)
 
