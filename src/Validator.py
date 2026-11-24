@@ -81,9 +81,11 @@ class Validator:
         #
         #  The rules that the state still waits on, as (trigger, rule)
         #  pairs.  The constructor adds every rule that requires a trigger
-        #  to fire, and validate() removes the rule when the rule matches.
+        #  to fire, and validate() removes it once a value passes or fails it.
         #
         self.__pending_rules: set[tuple[str, str]] = set()
+        # Rules that a value failed, which no later value can pass.
+        self.__violated_rules: set[tuple[str, str]] = set()
         absence_rules: list[str] = []
 
         for key in self.__rules_map.keys():
@@ -118,7 +120,8 @@ class Validator:
             if absence_rules:
                 raise ValueError(
                     "timeout_mode: bound completes the state once every rule"
-                    " that requires a trigger to fire has matched, so the"
+                    " that requires a trigger to fire has passed or failed,"
+                    " so the"
                     " state does not check a never_fire or fail rule. Set"
                     " timeout_mode: window. Affected rules:"
                     f" {', '.join(absence_rules)}"
@@ -131,7 +134,7 @@ class Validator:
     @property
     def satisfied(self) -> bool:
         """
-        Whether every rule that requires a trigger to fire has matched.
+        Whether every rule that requires a trigger to fire has passed or failed.
 
         Returns:
             bool: True when __pending_rules is empty.
@@ -228,14 +231,18 @@ class Validator:
 
     def validate(self, attribute: str, value: str) -> bool:
         """
-        Validates a given attribute-value pair against the rules map.
+        Check a value of a trigger against every rule of the trigger.
+
+        A rule passes while every value of its trigger satisfies it.  The
+        first value that does not satisfy the rule fails the rule for the
+        rest of the state.
 
         Args:
-            attribute (str): The attribute to validate.
-            value (str): The value of the attribute.
+            attribute (str): The trigger.
+            value (str): The value of the trigger.
 
         Returns:
-            bool: True if the attribute-value pair is valid, False otherwise.
+            bool: True if the value satisfies every rule of the trigger.
 
         Raises:
             MissingRuleError: If there are no rules defined for the given attribute.
@@ -251,57 +258,39 @@ class Validator:
         self.__logger.debug(
             "Validating attribute: %s, value: %s", attribute, value
         )
-        self.__logger.debug("Checking rules: %s", self.__rules_map[attribute])
+        all_passed = True
         for rule in self.__rules_map[attribute]:
-            if hasattr(rule, "friendly_str"):
-                self.__logger.debug("rule params: %s", rule.friendly_str)
-                friendly_str = rule.friendly_str
-            else:
-                friendly_str = {}
-
+            name = rule.friendly_str
             try:
-                if rule(value):
-                    if attribute not in self.__passed_rules:
-                        self.__passed_rules[attribute] = []
-
-                    if friendly_str not in self.__passed_rules[attribute]:
-                        self.__passed_rules[attribute].append(friendly_str)
-
-                    # If this is a must_fire rule, remove it from failed rules
-                    if (
-                        isinstance(friendly_str, str)
-                        and attribute in self.__failed_rules
-                        and friendly_str in self.__failed_rules[attribute]
-                    ):
-                        self.__failed_rules[attribute].remove(friendly_str)
-                        self.__pending_rules.discard((attribute, friendly_str))
-
-                        # Clean up if no more failed rules for this attribute
-                        if len(self.__failed_rules[attribute]) == 0:
-                            del self.__failed_rules[attribute]
-
-                    return True
+                passed = rule(value)
             except SingleRuleFailure as e:
-                # Add the failed rule to the failed rules list
-                if attribute not in self.__failed_rules:
-                    self.__failed_rules[attribute] = []
-                if e not in self.__failed_rules[attribute]:
-                    self.__failed_rules[attribute].append(e)
-                continue
+                self.__logger.debug("Rule %s failed: %s", name, e)
+                passed = False
 
-            if attribute not in self.__failed_rules:
-                self.__failed_rules[attribute] = []
-            if friendly_str not in self.__failed_rules[attribute]:
-                self.__failed_rules[attribute].append(friendly_str)
+            if not passed:
+                all_passed = False
+                self.__violated_rules.add((attribute, name))
+                self.__move(self.__passed_rules, self.__failed_rules,
+                            attribute, name)
+            elif (attribute, name) not in self.__violated_rules:
+                self.__move(self.__failed_rules, self.__passed_rules,
+                            attribute, name)
+            self.__pending_rules.discard((attribute, name))
 
-                # Remove from passed rules if it was previously marked as passed
-                if (
-                    attribute in self.__passed_rules
-                    and friendly_str in self.__passed_rules[attribute]
-                ):
-                    self.__passed_rules[attribute].remove(friendly_str)
+        return all_passed
 
-        return False
+    @staticmethod
+    def __move(source: dict, destination: dict, attribute: str,
+               name: str) -> None:
+        """
+        Move a rule name of a trigger from source to destination.
+        """
+        if name in source.get(attribute, []):
+            source[attribute].remove(name)
+            if not source[attribute]:
+                del source[attribute]
+        if name not in destination.setdefault(attribute, []):
+            destination[attribute].append(name)
 
     async def start_validating(self, msg_queue: asyncio.Queue) -> None:
         """
@@ -348,7 +337,7 @@ class Validator:
                 ):
                     self.__logger.info(
                         "Completing the state, every rule that requires a"
-                        " trigger to fire has matched"
+                        " trigger to fire has passed or failed"
                     )
                     self.__state_completed.set_result(True)
             except asyncio.TimeoutError:
