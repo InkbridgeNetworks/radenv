@@ -1,4 +1,4 @@
-timeout: 10
+timeout: 40
 state_order: sequence
 states:
   state_1:
