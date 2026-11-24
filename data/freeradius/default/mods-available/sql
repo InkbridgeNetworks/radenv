@@ -286,7 +286,9 @@ sql {
 		#
 		manage_interval = 0.2
 
-		triggers = yes
+		#  FreeRADIUS crashes running connection triggers, so only
+		#  the request triggers below are on.
+		triggers = no
 
 		trigger {
 			connection_connecting = %linelog_test_framework("connection_connecting ${...:name} connection to ${...server} connecting")
