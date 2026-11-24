@@ -15,7 +15,10 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE."""
 
-"""Detect when a container or background command of a test fails."""
+"""
+Detect when a container or background command of a test fails, and when
+the containers of a test become healthy.
+"""
 
 import asyncio
 import json
@@ -50,6 +53,8 @@ class CrashMonitor:
     A failure is a non-zero exit, or a container starting a second time,
     since a restart policy hides the exit.  Exit code 0 is not a failure:
     FreeRADIUS exits 0 when its load generator completes.
+
+    Also record which containers have become healthy, or have exited.
     """
 
     def __init__(self, project: str, loop: asyncio.AbstractEventLoop,
@@ -63,6 +68,9 @@ class CrashMonitor:
 
         self.watching = False
         self.started: set[str] = set()
+        self.healthy: set[str] = set()
+        self.exited: set[str] = set()
+        self.changed = asyncio.Event()
         self.events_process: asyncio.subprocess.Process = None
         self.events_task: asyncio.Task = None
         self.commands: list[asyncio.subprocess.Process] = []
@@ -79,6 +87,7 @@ class CrashMonitor:
             return
         self.logger.error("%s", reason)
         self.failed.set_result(reason)
+        self.changed.set()
 
     async def watch(self) -> None:
         """
@@ -110,6 +119,7 @@ class CrashMonitor:
             "--filter", f"label=com.docker.compose.project={self.project}",
             "--filter", "event=start",
             "--filter", "event=die",
+            "--filter", "event=health_status",
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
         )
@@ -117,7 +127,8 @@ class CrashMonitor:
 
     async def __read_events(self) -> None:
         """
-        Record a failure for a non-zero container exit or a restart.
+        Record a failure for a non-zero container exit or a restart, and
+        record healthy and exited containers.
         """
         async for line in self.events_process.stdout:
             event = json.loads(line)
@@ -130,7 +141,10 @@ class CrashMonitor:
                     if name in self.started:
                         self.__fail(f"Container {name} restarted")
                     self.started.add(name)
+                case "health_status: healthy":
+                    self.healthy.add(name)
                 case "die":
+                    self.exited.add(name)
                     code = int(attributes.get("exitCode", 0))
                     if code != 0:
                         self.__fail(
@@ -138,6 +152,21 @@ class CrashMonitor:
                         )
                     else:
                         self.logger.info("Container %s exited with code 0", name)
+            self.changed.set()
+
+    async def wait_healthy(self, containers: set[str]) -> None:
+        """
+        Wait until each container is healthy or has exited, or a failure
+        is recorded.  An exited container counts, since a load generator
+        exits when it completes.
+
+        Args:
+            containers (set[str]): The names of the containers.
+        """
+        while not (containers <= self.healthy | self.exited
+                   or self.failed.done()):
+            self.changed.clear()
+            await self.changed.wait()
 
     def run_detached(self, container: str, command: str) -> None:
         """

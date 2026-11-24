@@ -291,6 +291,18 @@ class Test:
             await asyncio.sleep(0.5)
             raise up_exc
 
+        # Containers with a healthcheck may still be starting their
+        # servers, so wait for them before the first state.
+        checked = {
+            container.name for container in containers
+            if container.config.healthcheck
+            and container.config.healthcheck.test not in (None, ["NONE"])
+        }
+        if checked:
+            self.logger.info("Waiting for %s to become healthy.",
+                             ", ".join(sorted(checked)))
+            await self.monitor.wait_healthy(checked)
+
     async def __compose_up(self) -> None:
         """
         Run `docker compose up --detach`, and kill it if cancelled.
