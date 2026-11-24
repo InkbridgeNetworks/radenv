@@ -32,6 +32,16 @@ entrypoint:
   exec /docker-entrypoint.sh "$@"
 ```
 
+radenv waits until each container with a healthcheck reports healthy, then runs the first state. The wait counts towards `--setup-timeout`. Without a healthcheck, the first state can start before FreeRADIUS is ready, and FreeRADIUS does not receive the first request. In the sample environments, the healthcheck checks that FreeRADIUS has bound UDP port 1812 (`0714` in hex). A RADIUS request, such as Status-Server, would fire the triggers that the tests count:
+```
+healthcheck:
+  test: ["CMD-SHELL", "grep -qs ':0714 ' /proc/net/udp /proc/net/udp6"]
+  interval: 2s
+  timeout: 5s
+  retries: 10
+  start_period: 30s
+```
+
 ## Test Configs
 The test can be found in the `tests/` directory. They specify the various `states` that the environment can be in, and how to `verify` them.
 

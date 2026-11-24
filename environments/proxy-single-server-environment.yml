@@ -2,6 +2,14 @@ x-common-config: &id001
   cap_add:
   - NET_ADMIN
   - SYS_PTRACE
+x-radius-healthcheck: &radius-healthcheck
+  # Port 1812 (0x0714) is bound once the modules are loaded.  A RADIUS
+  # request would fire the triggers that the tests count.
+  test: ["CMD-SHELL", "grep -qs ':0714 ' /proc/net/udp /proc/net/udp6"]
+  interval: 2s
+  timeout: 5s
+  retries: 10
+  start_period: 30s
 services:
   mariadb:
     image: mariadb:10.5
@@ -43,6 +51,7 @@ services:
       ln -sf /etc/raddb/mods-available/sql /etc/raddb/mods-enabled/sql && \
       ln -sf /etc/raddb/mods-available/linelog_test_framework /etc/raddb/mods-enabled/linelog_test_framework && \
       exec /docker-entrypoint.sh "$@"
+    healthcheck: *radius-healthcheck
     <<: *id001
   freeradius:
     image: ${FREERADIUS_IMAGE:-freeradius4-radenv/ubuntu24:latest}
@@ -69,6 +78,7 @@ services:
       ln -sf /etc/raddb/mods-available/radius /etc/raddb/mods-enabled/radius && \
       ln -sf /etc/raddb/mods-available/linelog_test_framework /etc/raddb/mods-enabled/linelog_test_framework && \
       exec /docker-entrypoint.sh "$@"
+    healthcheck: *radius-healthcheck
     <<: *id001
   radius-client:
     build:

@@ -149,6 +149,28 @@ class MonitorTest(unittest.IsolatedAsyncioTestCase):
                                watching=False)
         self.assertFalse(self.monitor.failed.done())
 
+    async def test_wait_healthy(self) -> None:
+        wait = asyncio.create_task(self.monitor.wait_healthy(
+            {"unit-homeserver-1", "unit-proxy-1"}))
+        await self.read_events(event("health_status: healthy", "unit-homeserver-1"))
+        self.assertFalse(wait.done())
+        await self.read_events(event("health_status: healthy", "unit-proxy-1"))
+        await asyncio.wait_for(wait, 1)
+
+    async def test_wait_healthy_exited(self) -> None:
+        await self.read_events(event("start", "unit-loadgen-1"),
+                               event("die", "unit-loadgen-1", 0))
+        await asyncio.wait_for(
+            self.monitor.wait_healthy({"unit-loadgen-1"}), 1)
+
+    async def test_wait_healthy_failure(self) -> None:
+        wait = asyncio.create_task(
+            self.monitor.wait_healthy({"unit-freeradius-1"}))
+        await self.read_events(event("start", "unit-freeradius-1"),
+                               event("die", "unit-mariadb-1", 1))
+        await asyncio.wait_for(wait, 1)
+        self.assertNotIn("unit-freeradius-1", self.monitor.healthy)
+
     async def run_command(self, command: str) -> None:
         """
         Run a background command from an executor thread, as an action

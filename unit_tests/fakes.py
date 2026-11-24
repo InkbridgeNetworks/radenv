@@ -33,5 +33,8 @@ class FakeMonitor:
     async def watch(self) -> None:
         pass
 
+    async def wait_healthy(self, containers: set[str]) -> None:
+        pass
+
     async def stop(self) -> None:
         pass
