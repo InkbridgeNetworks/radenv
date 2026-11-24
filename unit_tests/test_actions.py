@@ -81,6 +81,18 @@ class ActionTest(unittest.TestCase):
         action(logging.getLogger("unit"))
         self.assertEqual(calls, [{"message": "hi", "source": "t-box-1"}])
 
+    def test_unexpected_parameter(self) -> None:
+        with self.assertRaisesRegex(
+                ValueError, r"Action with_source: unexpected parameter "
+                            r"'mesage', expected: message"):
+            build("with_source", {"mesage": "hi"})
+
+    def test_missing_parameter(self) -> None:
+        with self.assertRaisesRegex(
+                ValueError, r"Action with_source: missing a required "
+                            r"argument: 'message'"):
+            build("with_source", None)
+
 
 if __name__ == "__main__":
     unittest.main()

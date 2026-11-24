@@ -109,6 +109,31 @@ def generate_states(
     return timeout, states
 
 
+def check_action(name: str, func: callable, params: dict) -> None:
+    """
+    Check that an event accepts the parameters of its action.
+
+    Raises:
+        ValueError: If a parameter is unexpected or missing.
+    """
+    signature = inspect.signature(func)
+    injected = ("source", "test_name", "monitor", "logger")
+    unexpected = [p for p in params if p not in signature.parameters]
+    if unexpected:
+        expected = [p for p in signature.parameters if p not in injected]
+        raise ValueError(
+            f"Action {name}: unexpected parameter "
+            f"{', '.join(repr(p) for p in unexpected)}, expected: "
+            f"{', '.join(expected)}"
+        )
+
+    logger = {"logger": None} if "logger" in signature.parameters else {}
+    try:
+        signature.bind(**params, **logger)
+    except TypeError as e:
+        raise ValueError(f"Action {name}: {e}") from e
+
+
 def parse_test_configs(
     config: Path | dict, test_name: str, logger: logging.Logger,
     monitor: CrashMonitor | None = None,
@@ -205,6 +230,8 @@ def parse_test_configs(
                     if "monitor" in accepted:
                         params["monitor"] = monitor
 
+                    check_action(action_name, func, params)
+
                     # If the function takes a logger parameter, set a default logger
                     if "logger" in accepted:
                         # TODO: Probably want to use the test logger here
@@ -213,7 +240,7 @@ def parse_test_configs(
                         )
                     return lambda logger=None: func(**params)
 
-                action_params = action.get(action_name, {})
+                action_params = action.get(action_name) or {}
                 actions.append(build_action(action_func, action_params, host))
 
         # Parse the rules map
