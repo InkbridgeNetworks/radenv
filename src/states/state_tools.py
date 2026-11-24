@@ -20,6 +20,7 @@ Tools to generate states for testing.
 """
 
 import asyncio
+import inspect
 import logging
 import random
 from pathlib import Path
@@ -181,12 +182,14 @@ def parse_test_configs(
 
                 # Build the action with its parameters
                 def build_action(func, params, host):
+                    accepted = inspect.signature(func).parameters
+
                     # if the function takes a source parameter, add it
-                    if "source" in func.__code__.co_varnames:
+                    if "source" in accepted:
                         params["source"] = f"{test_name}-{host}-1"
 
                     # if the function takes a target parameter, update it
-                    if "target" in func.__code__.co_varnames:
+                    if "target" in accepted:
                         if "target" not in params:
                             raise ValueError(
                                 f"Action {action_name} requires a target parameter."
@@ -195,20 +198,20 @@ def parse_test_configs(
                         params["target"] = f"{test_name}-{params['target']}-1"
 
                     # if the function takes a test_name parameter, add it
-                    if "test_name" in func.__code__.co_varnames:
+                    if "test_name" in accepted:
                         params["test_name"] = test_name
 
                     # if the function takes a monitor parameter, add it
-                    if "monitor" in func.__code__.co_varnames:
+                    if "monitor" in accepted:
                         params["monitor"] = monitor
 
                     # If the function takes a logger parameter, set a default logger
-                    if "logger" in func.__code__.co_varnames:
+                    if "logger" in accepted:
                         # TODO: Probably want to use the test logger here
                         return lambda logger=logging_helper.get_logger(): func(
                             **params, logger=logger
                         )
-                    return lambda: func(**params)
+                    return lambda logger=None: func(**params)
 
                 action_params = action.get(action_name, {})
                 actions.append(build_action(action_func, action_params, host))

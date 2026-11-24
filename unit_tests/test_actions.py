@@ -1,0 +1,86 @@
+"""Copyright (C) 2026 Network RADIUS SAS (legal@networkradius.com)
+
+This software may not be redistributed in any form without the prior
+written consent of Network RADIUS.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE."""
+
+"""
+Tests for how a test file's actions are built from the events.
+"""
+
+import logging
+import unittest
+from unittest import mock
+
+from src.states import state_tools
+
+calls = []
+
+
+def local_names(message: str) -> None:
+    """
+    An event whose local variables share the names of injected parameters.
+    """
+    target = source = test_name = message
+    calls.append({"message": message, "locals": (target, source, test_name)})
+
+
+def with_source(message: str, source: str, logger: logging.Logger) -> None:
+    """
+    An event that takes the host container and a logger.
+    """
+    calls.append({"message": message, "source": source})
+
+
+EVENTS = {"local_names": local_names, "with_source": with_source}
+
+
+def build(event: str, params: dict) -> list:
+    """
+    Build the actions of a test file with one state, whose host "box" runs
+    one event.
+    """
+    config = {"states": {"s": {
+        "host": {"box": {"actions": [{event: params}]}},
+        "verify": {"timeout": 1, "timeout_mode": "window"},
+    }}}
+    with mock.patch.object(state_tools, "get_events", return_value=EVENTS):
+        _, _, states = state_tools.parse_test_configs(
+            config, "t", logging.getLogger("unit"))
+    return states[0]["actions"]
+
+
+class ActionTest(unittest.TestCase):
+    """
+    An action receives the injected parameters that its event declares, and
+    State can call every action with the test logger.
+    """
+
+    def setUp(self) -> None:
+        calls.clear()
+
+    def test_local_variables_are_not_parameters(self) -> None:
+        action, = build("local_names", {"message": "hi"})
+        action(logging.getLogger("unit"))
+        self.assertEqual(calls, [{"message": "hi",
+                                  "locals": ("hi", "hi", "hi")}])
+
+    def test_declared_parameters_are_injected(self) -> None:
+        action, = build("with_source", {"message": "hi"})
+        action(logging.getLogger("unit"))
+        self.assertEqual(calls, [{"message": "hi", "source": "t-box-1"}])
+
+
+if __name__ == "__main__":
+    unittest.main()
