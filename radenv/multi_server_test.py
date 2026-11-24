@@ -363,7 +363,7 @@ def main(
             lambda task: asyncio.create_task(cleanup_and_shutdown(task))
         )
 
-        # Run the event loop until all tasks are complete
+        # cleanup_and_shutdown() stops the loop once the tests finish.
         loop.run_forever()
     except Exception as e:
         logger.error("An error occurred while running tests: %s", e)
