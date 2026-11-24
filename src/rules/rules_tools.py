@@ -19,10 +19,57 @@ SUCH DAMAGE."""
 Tools to build rules from conditions and parameters.
 """
 
+import inspect
 import logging
 from src.rules import rules
 
 from src import logging_helper
+
+
+def check_rule(name: str, params: dict | None) -> None:
+    """
+    Check that a rule exists and accepts its parameters, including the
+    rules inside the fields of a json rule.
+
+    Raises:
+        ValueError: If the rule is unknown, or the parameters do not fit it.
+    """
+    known_rules = rules.rule_methods()
+    if name not in known_rules:
+        names = sorted(known_rules | rules.control_methods())
+        raise ValueError(
+            f"unknown rule '{name}', expected one of: {', '.join(names)}"
+        )
+
+    signature = inspect.signature(known_rules[name])
+    accepted = [p for p in signature.parameters if p not in ("logger", "string")]
+    takes_any = any(p.kind is p.VAR_KEYWORD
+                    for p in signature.parameters.values())
+    unexpected = [p for p in (params or {}) if p not in accepted]
+    if unexpected and not takes_any:
+        raise ValueError(
+            f"rule '{name}': unexpected parameter "
+            f"{', '.join(repr(p) for p in unexpected)}, expected: "
+            f"{', '.join(accepted)}"
+        )
+
+    try:
+        signature.bind(**(params or {}), logger=None, string="")
+    except TypeError as e:
+        raise ValueError(f"rule '{name}': {e}") from e
+
+    if name == "json":
+        for field, conditions in (params or {}).items():
+            if not isinstance(conditions, dict):
+                raise ValueError(
+                    f"rule 'json': field '{field}' must map rule names to "
+                    "their parameters"
+                )
+            for condition, condition_params in conditions.items():
+                try:
+                    check_rule(condition, condition_params)
+                except ValueError as e:
+                    raise ValueError(f"rule 'json': field '{field}': {e}") from e
 
 
 def build_rule(
@@ -45,6 +92,9 @@ def build_rule(
     normalized_condition = condition.lower()
 
     logger.debug("Normalized condition: %s", normalized_condition)
+
+    if normalized_condition not in controls:
+        check_rule(normalized_condition, params)
 
     if normalized_condition in known_rules:
         func = known_rules[normalized_condition]
@@ -85,14 +135,15 @@ def build_rule(
 
         return method
 
-    return lambda x: False
-
 
 def generate_rules_map(state: dict, logger: logging.Logger) -> dict:
     """
     Generate a mapping of triggers to their corresponding validation functions.
     Returns:
         dict: A mapping of triggers to validation functions.
+
+    Raises:
+        ValueError: If a rule is unknown or has parameters that do not fit.
     """
 
     rules_map = {}
@@ -114,9 +165,6 @@ def generate_rules_map(state: dict, logger: logging.Logger) -> dict:
                 logger.debug(
                     "Added rule for trigger %s: %s", trigger_name, condition
                 )
-        except Exception as e:
-            logger.error(
-                "Error adding rule for trigger %s: %s", trigger_name, e
-            )
-            continue
+        except ValueError as e:
+            raise ValueError(f"trigger '{trigger_name}': {e}") from e
     return rules_map
