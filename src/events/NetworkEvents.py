@@ -17,92 +17,91 @@ SUCH DAMAGE."""
 
 """Network Events for Multi-Server CI tests."""
 
-from typing import Union
-import asyncio
-from functools import singledispatch
 import logging
+from typing import Union
 
-from python_on_whales import Network, Container, docker
-from python_on_whales.exceptions import DockerException
+from python_on_whales import Container, docker
+from python_on_whales.utils import run
 
-ValidNetwork = Union[Network, str]
 ValidContainer = Union[Container, str]
 
 EVENTS_MAP = {}  # A mapping of event names to their functions.
 
+# The aliases and fixed IPv4 address of each disconnected container,
+# keyed by (network, container), for reconnect() to restore.
+_endpoints: dict[tuple[str, str], tuple[list[str], str | None]] = {}
 
-@singledispatch
-def disconnect(network: ValidNetwork, targets: list[ValidContainer]) -> None:
+
+def project_network(network: str, test_name: str) -> str:
     """
-    Simulate network disconnection.
+    Return the name of the test's compose network, or the name as given for
+    a network outside the compose project.
 
     Args:
-        network (ValidNetwork): The network to disconnect from.
-        targets (list[ValidContainer]): List of valid containers to disconnect.
+        network (str): The network, for example "default".
+        test_name (str): The test, which names the compose project.
+
+    Returns:
+        str: The name of the network in Docker.
     """
-    for target in targets:
-        docker.network.disconnect(network, target)
+    name = f"{test_name}_{network}"
+    return name if docker.network.exists(name) else network
 
 
-@disconnect.register
-def _(network: ValidNetwork, source: ValidContainer) -> None:
+def disconnect(network: str, source: str, test_name: str,
+               logger: logging.Logger) -> None:
     """
-    Simulate network disconnection.
+    Disconnect the host container from a network.
 
     Args:
-        network (ValidNetwork): The network to disconnect from.
-        source (ValidContainer): The valid container to disconnect.
+        network (str): The network, for example "default".
+        source (str): The host container.
+        test_name (str): The test, which names the compose project.
+        logger (logging.Logger): Logger for the test.
+
+    Raises:
+        ValueError: If the container is not connected to the network.
     """
+    network = project_network(network, test_name)
+    endpoints = docker.container.inspect(source).network_settings.networks
+    if network not in endpoints:
+        raise ValueError(f"{source} is not connected to network {network}")
+
+    endpoint = endpoints[network]
+    _endpoints[(network, source)] = (
+        [alias for alias in endpoint.aliases or [] if alias != source],
+        endpoint.ipam_config.ipv4_address if endpoint.ipam_config else None,
+    )
     docker.network.disconnect(network, source)
-
-
-@disconnect.register
-async def _(
-    network: ValidNetwork, targets: list[ValidContainer], timeout: int
-) -> None:
-    """
-    Simulate network disconnection with a timeout.
-
-    Args:
-        network (ValidNetwork): The network to disconnect from.
-        targets (list[ValidContainer]): List of valid containers to disconnect.
-        timeout (int): Time in seconds to wait before reconnecting.
-    """
-    for target in targets:
-        docker.network.disconnect(network, target)
-
-    await asyncio.sleep(timeout)
-    reconnect(network, targets)
-
-
-@disconnect.register
-async def _(
-    network: ValidNetwork, source: ValidContainer, timeout: int
-) -> None:
-    """
-    Simulate network disconnection with a timeout.
-
-    Args:
-        network (ValidNetwork): The network to disconnect from.
-        source (ValidContainer): The valid container to disconnect.
-        timeout (int): Time in seconds to wait before reconnecting.
-    """
-    await disconnect(network, source, timeout=timeout)
+    logger.info("Disconnected %s from network %s", source, network)
 
 
 EVENTS_MAP.update({"disconnect": disconnect, "network_disconnect": disconnect})
 
 
-def reconnect(network: ValidNetwork, targets: list[ValidContainer]) -> None:
+def reconnect(network: str, source: str, test_name: str,
+              logger: logging.Logger) -> None:
     """
-    Simulate network reconnection.
+    Reconnect the host container to a network, with the aliases and fixed
+    address that disconnect() recorded.  Without the aliases, other
+    containers cannot resolve the container by its service name.
 
     Args:
-        network (ValidNetwork): The network to reconnect to.
-        targets (list[ValidContainer]): List of valid containers to reconnect.
+        network (str): The network, for example "default".
+        source (str): The host container.
+        test_name (str): The test, which names the compose project.
+        logger (logging.Logger): Logger for the test.
     """
-    for target in targets:
-        docker.network.connect(network, target)
+    network = project_network(network, test_name)
+    aliases, address = _endpoints.pop((network, source), ([], None))
+
+    command = docker.client_config.docker_cmd + ["network", "connect"]
+    for alias in aliases:
+        command += ["--alias", alias]
+    if address:
+        command += ["--ip", address]
+    run(command + [network, source])
+    logger.info("Reconnected %s to network %s", source, network)
 
 
 EVENTS_MAP.update({"reconnect": reconnect, "network_reconnect": reconnect})
