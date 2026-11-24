@@ -20,6 +20,7 @@ Tools to generate states for testing.
 """
 
 import asyncio
+import inspect
 import logging
 import random
 from pathlib import Path
@@ -108,6 +109,31 @@ def generate_states(
     return timeout, states
 
 
+def check_action(name: str, func: callable, params: dict) -> None:
+    """
+    Check that an event accepts the parameters of its action.
+
+    Raises:
+        ValueError: If a parameter is unexpected or missing.
+    """
+    signature = inspect.signature(func)
+    injected = ("source", "test_name", "monitor", "logger")
+    unexpected = [p for p in params if p not in signature.parameters]
+    if unexpected:
+        expected = [p for p in signature.parameters if p not in injected]
+        raise ValueError(
+            f"Action {name}: unexpected parameter "
+            f"{', '.join(repr(p) for p in unexpected)}, expected: "
+            f"{', '.join(expected)}"
+        )
+
+    logger = {"logger": None} if "logger" in signature.parameters else {}
+    try:
+        signature.bind(**params, **logger)
+    except TypeError as e:
+        raise ValueError(f"Action {name}: {e}") from e
+
+
 def parse_test_configs(
     config: Path | dict, test_name: str, logger: logging.Logger,
     monitor: CrashMonitor | None = None,
@@ -181,12 +207,14 @@ def parse_test_configs(
 
                 # Build the action with its parameters
                 def build_action(func, params, host):
+                    accepted = inspect.signature(func).parameters
+
                     # if the function takes a source parameter, add it
-                    if "source" in func.__code__.co_varnames:
+                    if "source" in accepted:
                         params["source"] = f"{test_name}-{host}-1"
 
                     # if the function takes a target parameter, update it
-                    if "target" in func.__code__.co_varnames:
+                    if "target" in accepted:
                         if "target" not in params:
                             raise ValueError(
                                 f"Action {action_name} requires a target parameter."
@@ -195,22 +223,24 @@ def parse_test_configs(
                         params["target"] = f"{test_name}-{params['target']}-1"
 
                     # if the function takes a test_name parameter, add it
-                    if "test_name" in func.__code__.co_varnames:
+                    if "test_name" in accepted:
                         params["test_name"] = test_name
 
                     # if the function takes a monitor parameter, add it
-                    if "monitor" in func.__code__.co_varnames:
+                    if "monitor" in accepted:
                         params["monitor"] = monitor
 
+                    check_action(action_name, func, params)
+
                     # If the function takes a logger parameter, set a default logger
-                    if "logger" in func.__code__.co_varnames:
+                    if "logger" in accepted:
                         # TODO: Probably want to use the test logger here
                         return lambda logger=logging_helper.get_logger(): func(
                             **params, logger=logger
                         )
-                    return lambda: func(**params)
+                    return lambda logger=None: func(**params)
 
-                action_params = action.get(action_name, {})
+                action_params = action.get(action_name) or {}
                 actions.append(build_action(action_func, action_params, host))
 
         # Parse the rules map
