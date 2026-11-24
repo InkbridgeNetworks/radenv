@@ -64,9 +64,8 @@ def generate_states(
         ValueError: If the configuration file is invalid.
     """
     try:
-        # TODO: Should the test logger be used here?
         timeout, state_order, state_configs = parse_test_configs(
-            config, test_name, logger=logging_helper.get_logger(),
+            config, test_name, logger=test_logger,
             monitor=monitor,
         )
     except ValueError as e:
@@ -234,7 +233,6 @@ def parse_test_configs(
 
                     # If the function takes a logger parameter, set a default logger
                     if "logger" in accepted:
-                        # TODO: Probably want to use the test logger here
                         return lambda logger=logging_helper.get_logger(): func(
                             **params, logger=logger
                         )
@@ -245,7 +243,6 @@ def parse_test_configs(
 
         # Parse the rules map
         # TODO: Handle ordered vs unordered triggers
-        # TODO: Should the test logger be used here?
         rules_map = generate_rules_map(state=state, logger=logger)
 
         state_config["actions"] = actions

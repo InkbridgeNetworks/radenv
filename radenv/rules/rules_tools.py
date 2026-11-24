@@ -23,8 +23,6 @@ import inspect
 import logging
 from radenv.rules import rules
 
-from radenv import logging_helper
-
 
 def check_rule(name: str, params: dict | None) -> None:
     """
@@ -100,10 +98,7 @@ def build_rule(
         func = known_rules[normalized_condition]
         rule_params = params
 
-        # TODO: Should the test l
-        method = lambda x: func(
-            **rule_params, logger=logging_helper.get_logger(), string=x
-        )
+        method = lambda x: func(**rule_params, logger=logger, string=x)
         method.rule_params = rule_params
 
         if normalized_condition == "code":
@@ -126,10 +121,7 @@ def build_rule(
 
         logger.debug("Control methods: %s", methods)
 
-        # TODO: Should the test logger be used here?
-        method = lambda x: func(
-            methods=methods, logger=logging_helper.get_logger(), string=x
-        )
+        method = lambda x: func(methods=methods, logger=logger, string=x)
         method.rule_params = {"methods": methods}
         method.friendly_str = f"{condition.lower()}: {', '.join(m.friendly_str for m in methods)}"
 

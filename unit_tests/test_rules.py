@@ -21,6 +21,7 @@ Tests for the load-time checks on the rules of a trigger.
 
 import logging
 import unittest
+from unittest import mock
 
 from radenv.rules.rules_tools import generate_rules_map
 
@@ -80,6 +81,23 @@ class RuleCheckTest(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertEqual(len(rules_for(rule)["t"]), 1)
 
+
+
+class RuleLoggerTest(unittest.TestCase):
+    """
+    A rule logs to the logger of its test, not the framework logger.
+    """
+
+    def test_rule_uses_the_test_logger(self) -> None:
+        logger = mock.Mock(spec=logging.Logger)
+        rules_map = generate_rules_map(
+            {"verify": {"triggers": [{"t": {"pattern": {"reg_pattern": "a"}}},
+                                     {"t": {"all": {"pass": {"msg": "m"}}}}]}},
+            logger)
+        logger.reset_mock()
+        for rule in rules_map["t"]:
+            rule("a")
+        self.assertTrue(logger.debug.called)
 
 if __name__ == "__main__":
     unittest.main()
