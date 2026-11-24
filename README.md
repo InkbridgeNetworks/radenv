@@ -94,13 +94,13 @@ Next, generate the compose and config files using `python3 -m radenv.config_buil
 ### PyPI
 To use the tool, run `radenv <ARGS>`. For example:
 ```
-radenv -v -t tests/foo.yml
+radenv -v -t tests/pass-builtin-rules.yml
 ```
 
 ### Source
 Run `make test-framework -- <ARGS>`. For example:
 ```
-make test-framework -- -v -t tests/foo.yml
+make test-framework -- -v -t tests/pass-builtin-rules.yml
 ```
 
 # Command Arguments
