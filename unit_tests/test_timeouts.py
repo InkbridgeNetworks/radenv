@@ -27,8 +27,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src import ExitCodes
-from src.custom_test import Test
+from radenv import ExitCodes
+from radenv.custom_test import Test
 from unit_tests.fakes import FakeMonitor
 
 

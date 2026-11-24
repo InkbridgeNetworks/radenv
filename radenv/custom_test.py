@@ -27,11 +27,11 @@ import re
 from python_on_whales import DockerClient
 from python_on_whales.exceptions import DockerException
 
-from src import ExitCodes, logging_helper
-from src.crash_monitor import CrashMonitor
-from src.states.state import State
-from src.listener import Listener, SocketListener, FileListener
-from src.Validator import MissingRuleError
+from radenv import ExitCodes, logging_helper
+from radenv.crash_monitor import CrashMonitor
+from radenv.states.state import State
+from radenv.listener import Listener, SocketListener, FileListener
+from radenv.Validator import MissingRuleError
 
 
 def create_test_logger(name: str, env_name: str) -> logging.Logger:

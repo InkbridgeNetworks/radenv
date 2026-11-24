@@ -24,8 +24,8 @@ import logging
 import re
 import unittest
 
-from src.rules.rules_tools import generate_rules_map
-from src.Validator import TimeoutMode, Validator
+from radenv.rules.rules_tools import generate_rules_map
+from radenv.Validator import TimeoutMode, Validator
 
 
 def setUpModule() -> None:

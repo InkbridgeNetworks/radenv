@@ -20,7 +20,7 @@ Tools for working with events.
 """
 
 from pathlib import Path
-from src import logging_helper
+from radenv import logging_helper
 
 logger = logging_helper.get_logger()
 
@@ -43,7 +43,7 @@ def get_events() -> dict[str, callable]:
         ]:
             continue
 
-        module_name = f"src.events.{event_file.stem}"
+        module_name = f"{__package__}.{event_file.stem}"
         module = __import__(module_name, fromlist=[""])
         events.update(module.get_events())
 

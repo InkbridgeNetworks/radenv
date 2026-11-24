@@ -340,12 +340,12 @@ def process_compose_volumes(
             print(f"WARNING: volume source not found: {src} (and no {src_j2})")
 
 
-def parse_args(args=None, prog=__package__) -> argparse.Namespace:
+def parse_args(args=None, prog="radenv-config") -> argparse.Namespace:
     """
     Parses command line arguments for the configuration parser.
     Args:
         args (list, optional): List of command line arguments. Defaults to None.
-        prog (str, optional): Program name. Defaults to the package name.
+        prog (str, optional): Program name. Defaults to "radenv-config".
     Returns:
         argparse.Namespace: Parsed command line arguments.
     """

@@ -23,7 +23,7 @@ import re
 from typing import Union
 from python_on_whales import Container, docker
 
-from src.crash_monitor import CrashMonitor
+from radenv.crash_monitor import CrashMonitor
 
 ValidContainer = Union[Container, str]
 

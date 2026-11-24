@@ -26,14 +26,14 @@ import random
 from pathlib import Path
 
 import yaml
-from src.events.event_tools import get_events
-from src import logging_helper
-from src.crash_monitor import CrashMonitor
-from src.rules.rules_tools import (
+from radenv.events.event_tools import get_events
+from radenv import logging_helper
+from radenv.crash_monitor import CrashMonitor
+from radenv.rules.rules_tools import (
     generate_rules_map,
 )
-from src.states.state import State
-from src.Validator import TimeoutMode
+from radenv.states.state import State
+from radenv.Validator import TimeoutMode
 
 
 def generate_states(

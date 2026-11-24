@@ -24,8 +24,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from src.events import NetworkEvents
-from src.states.state_tools import parse_test_configs
+from radenv.events import NetworkEvents
+from radenv.states.state_tools import parse_test_configs
 
 
 def endpoint(aliases: list[str], address: str | None = None) -> SimpleNamespace:

@@ -78,7 +78,7 @@ You will need to install Docker.
 
 You now need to generate a docker image on your host by first stepping into your FreeRADIUS repo with and running `docker build -t fr-build-ubuntu22 -f scripts/docker/build/ubuntu22/Dockerfile .`. Once complete, change directories back to the repo for this tool.
 
-Next, generate the compose and config files using `python3 -m src.config_builder example.yml.j2`.
+Next, generate the compose and config files using `python3 -m radenv.config_builder example.yml.j2`.
 
 ## Example
 ### PyPI
@@ -120,7 +120,7 @@ Development notes.
 ## Validation Rules
 Want to help out and write more rules? Great! Here's how:
 
-I have written the rule code to make implementing new rules very easy. Yay! To add a new rule, you first need to add a method to `src/rules/rules.py` to represent your rule. The method will need to match the signature `def <method_name>(logger: logging.Logger, string: str, **kwargs) -> bool`. For example:
+I have written the rule code to make implementing new rules very easy. Yay! To add a new rule, you first need to add a method to `radenv/rules/rules.py` to represent your rule. The method will need to match the signature `def <method_name>(logger: logging.Logger, string: str, **kwargs) -> bool`. For example:
 ```
 def foo(x: str, logger: logging.Logger, string: str) -> bool:
         if string == x:
@@ -137,7 +137,7 @@ This can be done on the next line after your rule method.
 Note: You can add multiple aliases for your rule, but I would recommend adding the name of the method as a bare minimum.
 
 ## Events
-New events can be added to the `src/events` directory. If there is no suitable events file for your new event, create one.
+New events can be added to the `radenv/events` directory. If there is no suitable events file for your new event, create one.
 
 Similar to how new rules can be added, you write an event method and add it to the `EVENTS_MAP` global variable. The only requirement for the method is that it has a `logger: logging.Logger` parameter. For example:
 ```

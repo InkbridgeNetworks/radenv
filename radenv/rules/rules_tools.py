@@ -21,9 +21,9 @@ Tools to build rules from conditions and parameters.
 
 import inspect
 import logging
-from src.rules import rules
+from radenv.rules import rules
 
-from src import logging_helper
+from radenv import logging_helper
 
 
 def check_rule(name: str, params: dict | None) -> None:

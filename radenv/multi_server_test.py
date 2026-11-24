@@ -27,14 +27,14 @@ import signal
 import sys
 from pathlib import Path
 
-from src import ExitCodes, logging_helper
-from src.crash_monitor import CrashMonitor
-from src.states.state_tools import generate_states
-from src.custom_test import (
+from radenv import ExitCodes, logging_helper
+from radenv.crash_monitor import CrashMonitor
+from radenv.states.state_tools import generate_states
+from radenv.custom_test import (
     Test,
     create_test_logger,
 )
-from src.listener import ListenerType
+from radenv.listener import ListenerType
 
 DEBUG_LEVEL = 0
 VERBOSE_LEVEL = 0
@@ -601,7 +601,7 @@ def interface() -> None:
     if parsed_args.config_file:
         try:
             # Generate the compose and test config files
-            from src.config_builder import (
+            from radenv.config_builder import (
                 generate_configs,
                 write_yaml_to_file,
             )

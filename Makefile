@@ -22,14 +22,14 @@ test-framework:
 		DATA_PATH=$$PWD/data; \
 	fi
 	@echo "DATA_PATH env value for test environment config: $$DATA_PATH"
-	@python3 -m src.multi_server_test $(filter-out $(PHONY_TARGETS),$(MAKECMDGOALS))
+	@python3 -m radenv.multi_server_test $(filter-out $(PHONY_TARGETS),$(MAKECMDGOALS))
 	@echo "Multi-server test framework completed."
 
 test.test-framework: test-framework
 
 render:
 	@echo "Rendering Jinja2 from $@..."
-	@DATA_PATH=$$PWD/data python3 -m src.config_builder $(filter-out $(PHONY_TARGETS),$(MAKECMDGOALS))
+	@DATA_PATH=$$PWD/data python3 -m radenv.config_builder $(filter-out $(PHONY_TARGETS),$(MAKECMDGOALS))
 	@echo "Rendering completed."
 
 # Dummy targets to avoid "No rule to make target" errors

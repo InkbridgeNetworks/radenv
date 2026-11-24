@@ -26,8 +26,8 @@ import logging
 
 from termcolor import colored
 
-from src.rules.rules import SingleRuleFailure
-from src import logging_helper
+from radenv.rules.rules import SingleRuleFailure
+from radenv import logging_helper
 
 
 class MissingRuleError(Exception):

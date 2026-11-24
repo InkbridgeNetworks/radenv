@@ -26,8 +26,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src import ExitCodes
-from src import multi_server_test
+from radenv import ExitCodes
+from radenv import multi_server_test
 
 
 def setUpModule() -> None:

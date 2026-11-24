@@ -28,7 +28,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src.custom_test import Test
+from radenv.custom_test import Test
 from unit_tests.fakes import FakeMonitor
 
 

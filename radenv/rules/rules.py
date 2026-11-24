@@ -21,7 +21,7 @@ import re
 import logging
 import json
 
-from src.rules.utils import safe_json_load
+from radenv.rules.utils import safe_json_load
 
 # All rule methods should return True if the rule passes, False otherwise.
 

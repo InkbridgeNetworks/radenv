@@ -22,7 +22,7 @@ Tests for the load-time checks on the rules of a trigger.
 import logging
 import unittest
 
-from src.rules.rules_tools import generate_rules_map
+from radenv.rules.rules_tools import generate_rules_map
 
 
 def rules_for(rule: dict) -> dict:

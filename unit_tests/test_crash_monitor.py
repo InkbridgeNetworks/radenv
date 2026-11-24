@@ -29,9 +29,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src import ExitCodes
-from src.crash_monitor import CrashMonitor, describe_exit
-from src.custom_test import Test
+from radenv import ExitCodes
+from radenv.crash_monitor import CrashMonitor, describe_exit
+from radenv.custom_test import Test
 from unit_tests.fakes import FakeMonitor
 
 REAL_EXEC = asyncio.create_subprocess_exec
