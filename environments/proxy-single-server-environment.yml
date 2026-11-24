@@ -16,7 +16,7 @@ services:
     - ${DATA_PATH}/mariadb/default/init.sql:/docker-entrypoint-initdb.d/init.sql
     <<: *id001
   homeserver:
-    image: fr-build-ubuntu22
+    image: ${FREERADIUS_IMAGE:-freeradius4-radenv/ubuntu24:latest}
     depends_on:
     - mariadb
     volumes:
@@ -43,7 +43,7 @@ services:
       exec /docker-entrypoint.sh "$@"
     <<: *id001
   freeradius:
-    image: fr-build-ubuntu22
+    image: ${FREERADIUS_IMAGE:-freeradius4-radenv/ubuntu24:latest}
     depends_on:
     - homeserver
     volumes:
