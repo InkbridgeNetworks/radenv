@@ -12,7 +12,7 @@ services:
       MYSQL_PASSWORD: radpass
     restart: unless-stopped
     volumes:
-    - /tmp/${COMPOSE_PROJECT_NAME}-mariadb-data:/var/lib/mysql
+    - mariadb-data:/var/lib/mysql
     - ${DATA_PATH}/mariadb/default/init.sql:/docker-entrypoint-initdb.d/init.sql
     <<: *id001
   homeserver:
@@ -79,3 +79,5 @@ services:
     - sleep
     - infinity
     <<: *id001
+volumes:
+  mariadb-data:
