@@ -346,6 +346,16 @@ def main(
                 setup_timeout=kwargs.get("setup_timeout", 300.0),
             ))
 
+        test_count = sum(len(tests) for tests in test_sets)
+        if kwargs.get("project_name") and test_count > 1:
+            logger.error(
+                "--project-name gives every test the same compose project, "
+                "but there are %d tests.  Use --project-name with one test "
+                "file and one compose file.",
+                test_count,
+            )
+            return ExitCodes.GENERAL_EXCEPTION
+
         # One task for all compose files, because cleanup_and_shutdown()
         # cancels every other task.
         test_task = loop.create_task(run_compose_files(test_sets))

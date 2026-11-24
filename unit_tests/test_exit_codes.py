@@ -206,6 +206,24 @@ class MainTest(unittest.TestCase):
                              ExitCodes.GENERAL_EXCEPTION)
         self.assertTrue(slow.finished)
 
+    def test_project_name_with_several_tests(self) -> None:
+        tests = [FakeTest(ExitCodes.SUCCESS), FakeTest(ExitCodes.SUCCESS)]
+        with mock.patch.object(multi_server_test, "build_tests",
+                               return_value=tests):
+            self.assertEqual(
+                multi_server_test.main(self.compose_file, {},
+                                       project_name="p"),
+                ExitCodes.GENERAL_EXCEPTION)
+        self.assertFalse(any(test.finished for test in tests))
+
+    def test_project_name_with_one_test(self) -> None:
+        with mock.patch.object(multi_server_test, "build_tests",
+                               return_value=[FakeTest(ExitCodes.SUCCESS)]):
+            self.assertEqual(
+                multi_server_test.main(self.compose_file, {},
+                                       project_name="p"),
+                ExitCodes.SUCCESS)
+
     def test_empty_compose_directory(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
