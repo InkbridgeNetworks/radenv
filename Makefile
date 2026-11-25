@@ -17,10 +17,8 @@ clean:
 PHONY_TARGETS += test-framework test.test-framework render
 .PHONY: $(PHONY_TARGETS)
 
+test-framework: export DATA_PATH ?= $(CURDIR)/data
 test-framework:
-	@if [ -z "$$DATA_PATH" ]; then \
-		DATA_PATH=$$PWD/data; \
-	fi
 	@echo "DATA_PATH env value for test environment config: $$DATA_PATH"
 	@python3 -m radenv.multi_server_test $(filter-out $(PHONY_TARGETS),$(MAKECMDGOALS))
 	@echo "Multi-server test framework completed."
