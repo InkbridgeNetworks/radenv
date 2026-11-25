@@ -1,0 +1,22 @@
+timeout: 40
+state_order: sequence
+states:
+  state_1:
+    description: Basic access-request test
+    host:
+      radius-client:
+        actions:
+        - access_request:
+            target: freeradius
+            secret: testing123
+            username: testuser
+            password: testpass
+    verify:
+      timeout: 15
+      timeout_mode: window
+      trigger_mode: unordered
+      triggers:
+      # The request completes, so this fires and fails.
+      - request_complete:
+          fail:
+            msg: "Request complete should not have fired"
