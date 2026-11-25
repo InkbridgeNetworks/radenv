@@ -22,7 +22,7 @@ from collections.abc import Callable
 import logging
 
 from radenv import logging_helper
-from radenv.Validator import TimeoutMode, Validator
+from radenv.Validator import TimeoutMode, TriggerMode, Validator
 
 
 class State:
@@ -43,6 +43,7 @@ class State:
         timeout: int = 15,
         loop: asyncio.AbstractEventLoop | None = None,
         logger: logging.Logger = logging_helper.get_logger(),
+        trigger_mode: TriggerMode = TriggerMode.UNORDERED,
     ) -> None:
         self.name = name
         self.description = description
@@ -68,6 +69,7 @@ class State:
             timeout_mode,
             self.state_completed,
             self.logger,
+            trigger_mode,
         )
 
         # When the state is marked as completed, cancel the timeout

@@ -33,7 +33,7 @@ from radenv.rules.rules_tools import (
     generate_rules_map,
 )
 from radenv.states.state import State
-from radenv.Validator import TimeoutMode
+from radenv.Validator import TimeoutMode, TriggerMode
 
 
 def generate_states(
@@ -78,6 +78,7 @@ def generate_states(
             state = State(
                 name=state_config.get("name", "Unnamed State"),
                 timeout_mode=state_config["timeout_mode"],
+                trigger_mode=state_config["trigger_mode"],
                 description=state_config.get("description", ""),
                 actions=state_config.get("actions", []),
                 rules_map=state_config.get("rules_map", {}),
@@ -192,6 +193,20 @@ def parse_test_configs(
         state_config["timeout_mode"] = TimeoutMode(
             state.get("verify", {}).get("timeout_mode", TimeoutMode.BOUND.value)
         )
+        state_config["trigger_mode"] = TriggerMode(
+            state.get("verify", {}).get("trigger_mode",
+                                        TriggerMode.UNORDERED.value)
+        )
+        if state_config["trigger_mode"] is TriggerMode.ORDERED:
+            names = [list(trigger)[0] for trigger in
+                     state.get("verify", {}).get("triggers", [])]
+            repeated = sorted({name for name in names if names.count(name) > 1})
+            if repeated:
+                raise ValueError(
+                    f"state '{state_name}': trigger_mode: ordered lists each "
+                    f"trigger once, and {', '.join(repeated)} appears more "
+                    "than once"
+                )
 
         # Parse the actions
         actions = []
