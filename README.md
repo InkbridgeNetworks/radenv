@@ -267,6 +267,8 @@ A state passes when every rule of the state passes.
 
 A `fail` or `never_fire` rule needs `window`, because the rule must watch the trigger for the whole state. radenv rejects a `bound` state that has a `fail` or `never_fire` rule. radenv also rejects a `bound` state that has no rule other than `fail` or `never_fire`.
 
+On macOS, radenv receives the triggers from a `--use-files` listener only when each state ends. Because of that delay, a `bound` state on macOS runs for the whole of `verify.timeout`. The results of the rules do not change.
+
 # Development
 
 ## Add a rule
