@@ -213,6 +213,7 @@ states:
 | `host` | The actions to run, under the service name of the container that runs the actions. |
 | `verify.timeout` | The longest time, in seconds, that the state may run. Defaults to 15. |
 | `verify.timeout_mode` | See [Timeout modes](#timeout-modes). Defaults to `bound`. |
+| `verify.trigger_mode` | See [Trigger modes](#trigger-modes). Defaults to `unordered`. |
 | `verify.triggers` | A list of triggers, each with the rules that the values of the trigger must satisfy. |
 
 radenv checks every test file when radenv loads the file, before radenv starts any container. An unknown action, an unknown rule, or a parameter that an action or a rule does not accept stops radenv with exit code 3. The error names the state, the trigger, and the parameter.
@@ -268,6 +269,17 @@ A state passes when every rule of the state passes.
 A `fail` or `never_fire` rule needs `window`, because the rule must watch the trigger for the whole state. radenv rejects a `bound` state that has a `fail` or `never_fire` rule. radenv also rejects a `bound` state that has no rule other than `fail` or `never_fire`.
 
 On macOS, radenv receives the triggers from a `--use-files` listener only when each state ends. Because of that delay, a `bound` state on macOS runs for the whole of `verify.timeout`. The results of the rules do not change.
+
+## Trigger modes
+
+`verify.trigger_mode` decides whether the order of the triggers matters:
+
+- `unordered` accepts the triggers in any order.
+- `ordered` requires the first firing of each trigger to come after the first firing of every trigger that the test lists before the trigger. For example, the triggers `a`, `b`, and `c` must first fire as `a`, then `b`, then `c`. Later firings of a trigger do not affect the order.
+
+In an `ordered` state, radenv checks the order with one extra rule on each trigger after the first, for example `order: after a, b` on `c`. A trigger whose only rules are `fail` or `never_fire` is not part of the order. An `ordered` state lists each trigger once.
+
+radenv sees the triggers in the order that the triggers reach the listener. When several FreeRADIUS containers write to one listener, the order between triggers from different containers depends on timing.
 
 # Development
 

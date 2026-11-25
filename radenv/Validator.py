@@ -55,6 +55,16 @@ class TimeoutMode(Enum):
     WINDOW = "window"
 
 
+class TriggerMode(Enum):
+    """
+    Whether the triggers of a state may first fire in any order, or must
+    first fire in the order that the test lists them.
+    """
+
+    UNORDERED = "unordered"
+    ORDERED = "ordered"
+
+
 class Validator:
     """
     Validator class that will take care of all of the trigger validation
@@ -66,9 +76,12 @@ class Validator:
         timeout_mode: TimeoutMode,
         state_completed: asyncio.Future,
         logger: logging.Logger = logging_helper.get_logger(),
+        trigger_mode: TriggerMode = TriggerMode.UNORDERED,
     ) -> None:
         self.__rules_map = rules_map
-        self.__rules_tracking = copy.deepcopy(rules_map)
+        if trigger_mode is TriggerMode.ORDERED:
+            self.__rules_map = self.__add_order_rules(rules_map)
+        self.__rules_tracking = copy.deepcopy(self.__rules_map)
         self.__passed_rules = {}
         self.__failed_rules = {}
         #
@@ -130,6 +143,36 @@ class Validator:
         self.__timeout_mode = timeout_mode
         self.__state_completed = state_completed
         self.__logger = logger
+
+    def __add_order_rules(self, rules_map: dict) -> dict:
+        """
+        Return a copy of rules_map in which each trigger, after the first,
+        has a rule that passes when every earlier trigger has fired.  The
+        order is the order of the test file.  Triggers with only never_fire
+        or fail rules are left out of the order, since they must not fire.
+
+        Args:
+            rules_map (dict): The rules of each trigger, in file order.
+
+        Returns:
+            dict: The rules of each trigger, with the order rules added.
+        """
+        ordered = [
+            trigger for trigger, rules in rules_map.items()
+            if not all(rule.friendly_str.startswith(("never_fire", "fail"))
+                       for rule in rules)
+        ]
+        with_order = {trigger: list(rules)
+                      for trigger, rules in rules_map.items()}
+        for position, trigger in enumerate(ordered[1:], start=1):
+            earlier = ordered[:position]
+
+            def order_rule(_string: str, earlier=earlier) -> bool:
+                return all(t in self.__seen_values for t in earlier)
+
+            order_rule.friendly_str = f"order: after {', '.join(earlier)}"
+            with_order[trigger].append(order_rule)
+        return with_order
 
     @property
     def satisfied(self) -> bool:

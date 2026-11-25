@@ -25,7 +25,8 @@ import re
 import unittest
 
 from radenv.rules.rules_tools import generate_rules_map
-from radenv.Validator import TimeoutMode, Validator
+from radenv.states.state_tools import parse_test_configs
+from radenv.Validator import TimeoutMode, TriggerMode, Validator
 
 
 def setUpModule() -> None:
@@ -120,6 +121,89 @@ class ValidatorTest(unittest.TestCase):
                                    mode=TimeoutMode.BOUND)
         validator.validate("t", "a")
         self.assertTrue(validator.satisfied)
+
+
+class OrderedTest(unittest.TestCase):
+    """
+    With trigger_mode: ordered, the first firing of each trigger must come
+    after the first firing of every trigger listed before it.
+    """
+
+    def setUp(self) -> None:
+        self.loop = asyncio.new_event_loop()
+        self.addCleanup(self.loop.close)
+
+    def validator(self, *triggers: dict) -> Validator:
+        """
+        Build an ordered Validator for the given triggers, in order.
+        """
+        rules_map = generate_rules_map({"verify": {"triggers": list(triggers)}},
+                                       logging.getLogger("unit"))
+        return Validator(rules_map, TimeoutMode.WINDOW,
+                         self.loop.create_future(), logging.getLogger("unit"),
+                         TriggerMode.ORDERED)
+
+    @staticmethod
+    def fired(name: str) -> dict:
+        return {name: {"pass": {"msg": "fires"}}}
+
+    def test_in_order(self) -> None:
+        validator = self.validator(self.fired("a"), self.fired("b"),
+                                   self.fired("c"))
+        for trigger in ("a", "b", "c"):
+            self.assertTrue(validator.validate(trigger, "x"))
+        self.assertFalse(validator.has_failures())
+
+    def test_out_of_order(self) -> None:
+        validator = self.validator(self.fired("a"), self.fired("b"),
+                                   self.fired("c"))
+        validator.validate("a", "x")
+        self.assertFalse(validator.validate("c", "x"))
+        validator.validate("b", "x")
+        self.assertTrue(validator.has_failures())
+        self.assertIn("order: after a, b",
+                      re.sub(r"\x1b\[[0-9;]*m", "",
+                             validator.get_results_str(detailed=True)))
+
+    def test_repeat_firings_do_not_count(self) -> None:
+        validator = self.validator(self.fired("a"), self.fired("b"))
+        for trigger in ("a", "b", "a", "b"):
+            validator.validate(trigger, "x")
+        self.assertFalse(validator.has_failures())
+
+    def test_never_fire_is_outside_the_order(self) -> None:
+        validator = self.validator(self.fired("a"),
+                                   {"n": {"fail": {"msg": "must not fire"}}},
+                                   self.fired("b"))
+        validator.validate("a", "x")
+        validator.validate("b", "x")
+        self.assertFalse(validator.has_failures())
+
+
+class TriggerModeConfigTest(unittest.TestCase):
+    """
+    The test file sets trigger_mode, and radenv rejects a value it does not
+    know and a trigger that an ordered state lists twice.
+    """
+
+    @staticmethod
+    def parse(mode: str, *names: str) -> None:
+        config = {"states": {"s": {"verify": {
+            "timeout_mode": "window", "trigger_mode": mode,
+            "triggers": [{name: {"pass": {"msg": "fires"}}} for name in names],
+        }}}}
+        parse_test_configs(config, "t", logging.getLogger("unit"))
+
+    def test_unknown_mode(self) -> None:
+        with self.assertRaises(ValueError):
+            self.parse("sorted", "a")
+
+    def test_repeated_trigger(self) -> None:
+        with self.assertRaisesRegex(ValueError, "a appears more than once"):
+            self.parse("ordered", "a", "b", "a")
+
+    def test_repeated_trigger_unordered(self) -> None:
+        self.parse("unordered", "a", "b", "a")
 
 
 if __name__ == "__main__":
