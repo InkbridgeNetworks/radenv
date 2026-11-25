@@ -26,7 +26,7 @@ fixtures:
         volumes:
             - {{ local_mariadb_path }}/init.sql:/docker-entrypoint-initdb.d/init.sql
     freeradius:
-        image: fr-build-ubuntu22
+        image: ${FREERADIUS_IMAGE:-freeradius4-radenv/ubuntu24:latest}
         depends_on:
             - mariadb
         volumes:
