@@ -371,7 +371,8 @@ def parse_args(args=None, prog="radenv-config") -> argparse.Namespace:
         default=Path(Path.cwd(), "tests", "test_configs.yml"),
     )
     parser.add_argument(
-        "-d" "--data_path",
+        "-d",
+        "--data_path",
         dest="data_path",
         type=Path,
         help="Path to the data directory.",
