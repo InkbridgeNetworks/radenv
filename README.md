@@ -1,38 +1,159 @@
-# Overview
-This tool can be used to start up a group (or groups) of docker containers and run tests against them. The tests use unix sockets to communicate with the freeradius container(s) who write to the sockets using the `linelog` module when triggers are fired.
+# radenv
 
-The `data` directory is used to store files that are relevant for the containers in the tests. For example, the `data/freeradius/default` directory has files that can be mounted to the `/etc/raddb` directory of a freeradius container.
+radenv tests FreeRADIUS servers that run in Docker containers. For each test, radenv starts a group of containers from a Docker Compose file, runs the states of the test in order, and checks the triggers that FreeRADIUS fires in each state.
 
-There are two important configs for the tests:
-1. Environment/Compose configs
-2. Test configs
+A test run uses three inputs:
 
-## Environment/Compose Configs
-The files stored in the `environments/` directory just docker compose configs that specify an environment the tests should run in.
+1. An environment: a Docker Compose file in `environments/` that describes the containers.
+2. A test file: a YAML file in `tests/` that lists the states. Each state lists the actions to run on the containers, and the rules that the triggers must satisfy.
+3. Data: the files in `data/` that the environments mount into the containers, for example the FreeRADIUS configuration in `data/freeradius/default/`.
 
-### Important
-The container(s) running FreeRADIUS will need a `linelog` config that will write to a unix socket, and a unix socket mounted to the container as follows:
+FreeRADIUS reports each trigger to radenv through the `linelog` module. FreeRADIUS writes one line for each trigger. The line holds the name of the trigger followed by a value, for example `request_sent sql request sent: 5`. radenv checks the value (`sql request sent: 5`) against the rules for the trigger (`request_sent`).
+
+# Install
+
+## From PyPI
+
+Install the `radenv` package from https://pypi.inkbridge.io/radenv. The package installs three commands:
+
+- `radenv` runs tests.
+- `radenv-config` renders a Jinja2 template into an environment file and a test file.
+- `radenv-setup` creates the `environments/`, `tests/`, and `data/` directories.
+
+## From source
+
+1. Clone this repository.
+2. Run `make configure` to create a Python virtual environment in `.venv` and install the dependencies.
+3. Run `source .venv/bin/activate` to activate the virtual environment.
+
+## Build the FreeRADIUS image
+
+The sample environments run FreeRADIUS from the image `freeradius4-radenv/ubuntu24:latest`. To build the image:
+
+1. Change to a clone of the FreeRADIUS server repository.
+2. Run `make docker.radenv.ubuntu24`.
+
+To run the environments against another image, set `FREERADIUS_IMAGE` to the image name before running radenv.
+
+# Run tests
+
+Run `radenv` with a test file and an environment file:
+
+```
+radenv -v --compose environments/mysql-environment.yml -t tests/pass-builtin-rules.yml
+```
+
+From a source checkout, run `make test-framework -- <ARGS>` instead of `radenv`:
+
+```
+make test-framework -- -v -t tests/pass-builtin-rules.yml
+```
+
+`--compose` and `-t` each accept a file or a directory. radenv runs every test file against every environment file, and runs all of the pairs at the same time. Each pair runs in a separate Docker Compose project, named `<test>-<environment>`. For example, `tests/pass-code-rule.yml` and `environments/use-files.yml` run in the project `pass-code-rule-use-files`.
+
+## Exit codes
+
+When several tests run, radenv exits with the highest code of all the tests.
+
+| Code | Meaning |
+|------|---------|
+| 0 | Every rule passed. |
+| 1 | A rule failed, a container or background command failed, or the data directory does not exist. |
+| 2 | A test ran longer than `timeout`, or the setup of a test ran longer than `--setup-timeout`. |
+| 3 | radenv failed for another reason, for example an invalid test file. |
+
+## Command arguments
+
+| Argument | Description |
+|----------|-------------|
+| `-h`, `--help` | Show the help text. |
+| `--compose` | The environment file, or a directory of environment files. Defaults to `environments/`. |
+| `-t`, `--test` | The test file, or a directory of test files. Defaults to `tests/`. |
+| `-c`, `--config` | A YAML or Jinja2 file that holds test configuration, environment configuration, or both. |
+| `-d`, `--data` | The data directory. Defaults to `$DATA_PATH`, or to `data/` when `DATA_PATH` is not set. |
+| `--listener-dir` | The directory for the listener sockets or files. Defaults to `/var/run/multi-test`. On macOS, pass a directory that you can write to. |
+| `--use-files` | Read triggers from a file instead of a unix socket. See [Listeners](#listeners). |
+| `--log-dir` | The directory for the container logs. Defaults to `logs/`. |
+| `--enable-container-logs`, `--no-enable-container-logs` | Write the output of each container to `<log-dir>/<container>.log`. Defaults to on. A failed `docker compose up` always writes the container logs. |
+| `--setup-timeout` | The longest time, in seconds, that the setup of a test may take, not counting image builds. Defaults to 300. |
+| `--project-name` | The Docker Compose project name. Defaults to `<test>-<environment>`. |
+| `--force-build` | Build the images of the environment even when the images exist. |
+| `--filter` | Show only the log lines of the named tests. Takes a comma-separated list of test names. |
+| `-o`, `--output` | The file for the test summaries. Defaults to `multi_server_test.log`. |
+| `-s`, `--seed` | The seed for shuffling the states of a test. |
+| `-v`, `--verbose` | Log more detail. Repeat the flag for more detail. |
+| `-x`, `--debug` | Log debug output. |
+
+# Write an environment
+
+An environment is a Docker Compose file. The Compose file can use the variables below:
+
+| Variable | Value |
+|----------|-------|
+| `DATA_PATH` | The data directory. |
+| `LISTENER_DIR` | The listener directory. |
+| `TEST_LOGGER_CONFIG` | The file name of the `linelog` configuration for the listener, in `data/freeradius/utils/`. |
+| `COMPOSE_PROJECT_NAME` | The project name of the test, for example `pass-code-rule-use-files`. |
+| `FREERADIUS_IMAGE` | The FreeRADIUS image, when you set the variable. |
+
+The files in `environments/` are working examples.
+
+## Listeners
+
+radenv reads the triggers from a listener in `LISTENER_DIR`. Each test has one listener, named after the project of the test:
+
+- By default, the listener is a unix socket, `<project>.sock`.
+- With `--use-files`, the listener is a file, `<project>.txt`. Use `--use-files` when the containers cannot reach a unix socket on the host, for example with Docker Desktop on macOS.
+
+Each FreeRADIUS container needs three things to write to the listener:
+
+1. The listener directory, mounted at `/var/run/multi-server/`.
+2. The `linelog_test_framework` module, from `data/freeradius/utils/${TEST_LOGGER_CONFIG}`, mounted and enabled.
+3. The environment variable `TEST_PROJECT_NAME`, set to the project name. The `linelog` configuration names the listener after `TEST_PROJECT_NAME`.
+
+For example:
+
 ```
 volumes:
-- ${LISTENER_DIR}/${COMPOSE_PROJECT_NAME}.sock:/path/inside/container.sock
-...
+- ${DATA_PATH}/freeradius/utils/${TEST_LOGGER_CONFIG}:/etc/raddb/mods-available/linelog_test_framework
+- ${LISTENER_DIR}/:/var/run/multi-server/
+entrypoint:
+- bash
+- -c
+- |
+  export TEST_PROJECT_NAME=${COMPOSE_PROJECT_NAME} && \
+  ln -sf /etc/raddb/mods-available/linelog_test_framework /etc/raddb/mods-enabled/linelog_test_framework && \
+  exec /docker-entrypoint.sh "$@"
 ```
 
-Docker compose creates a default network for each group of containers it orchestrates. This is generated randomly from a pool of available subnets when the group of containers is created. To resolve this, there is a script that will export the test subnet to `TEST_SUBNET` in a container. This is useful for FreeRADIUS as it will let you use `ipaddr = $ENV{TEST_SUBNET}` in `clients.conf`. The script is located at `data/freeradius/env-setup.sh` and can be used by mounting it to the container in the config and running it in the entrypoint:
+In a trigger, call `%linelog_test_framework()` to write a line to the listener:
+
+```
+request_sent = %linelog_test_framework("request_sent ${....:name} request sent")
+```
+
+## The test subnet
+
+Because Docker Compose picks a random subnet for each project, `clients.conf` cannot name the subnet of the clients in advance. The script `data/freeradius/env-setup.sh` finds the subnet of the container and exports the subnet as `TEST_SUBNET`. FreeRADIUS can then read the subnet with `ipaddr = $ENV{TEST_SUBNET}`. The script also installs `iproute2`, which the `packet_loss` action needs. Mount the script and source the script in the entrypoint:
+
 ```
 volumes:
 - ${DATA_PATH}/freeradius/env-setup.sh:/tmp/env-setup.sh
-...
 entrypoint:
 - bash
-- c
+- -c
 - |
   apt-get update && \
   source /tmp/env-setup.sh && \
   exec /docker-entrypoint.sh "$@"
 ```
 
-radenv waits until each container with a healthcheck reports healthy, then runs the first state. The wait counts towards `--setup-timeout`. Without a healthcheck, the first state can start before FreeRADIUS is ready, and FreeRADIUS does not receive the first request. In the sample environments, the healthcheck checks that FreeRADIUS has bound UDP port 1812 (`0714` in hex). A RADIUS request, such as Status-Server, would fire the triggers that the tests count:
+## Healthchecks
+
+radenv waits until each container with a healthcheck reports healthy, then runs the first state. The wait counts towards `--setup-timeout`. Without a healthcheck, the first state can start before FreeRADIUS is ready, and FreeRADIUS does not receive the first request.
+
+In the sample environments, the healthcheck checks that FreeRADIUS has bound UDP port 1812 (`0714` in hex). Do not use a request to FreeRADIUS, such as Status-Server, as a healthcheck. A request fires the triggers that the tests count.
+
 ```
 healthcheck:
   test: ["CMD-SHELL", "grep -qs ':0714 ' /proc/net/udp /proc/net/udp6"]
@@ -42,119 +163,144 @@ healthcheck:
   start_period: 30s
 ```
 
-## Test Configs
-The test can be found in the `tests/` directory. They specify the various `states` that the environment can be in, and how to `verify` them.
+## Crashes
 
-Example:
+radenv stops a test as soon as one of the conditions below happens:
+
+1. A container exits with a code other than 0.
+2. A container starts a second time. Because a restart policy hides the exit of the container, radenv treats the restart as a failure.
+3. A background command exits with a code other than 0. See the `detach` parameter of the `command` action.
+
+radenv reports the failure and exits with code 1. A container that exits with code 0 is not a failure, because FreeRADIUS exits with code 0 when a load generator (`proto_load`) finishes.
+
+# Write a test
+
+A test is a YAML file. The example below sends one Access-Request. The test passes when FreeRADIUS reports that the `sql` module sent a request, and the number in the report is between 4 and 10:
+
 ```
-timeout: 40                                     # The overall timeout of the test
-state_order: sequence                           # The order the states should be run in
+timeout: 40
+state_order: sequence
 states:
-  state_1:                                      # A state that the environment should be put in
+  state_1:
     description: Basic access-request test
     host:
-      radius-client:                            # The host the following actions should be run on
-        actions:                                # A list of actions to run on the host
+      radius-client:
+        actions:
         - access_request:
             target: freeradius
             secret: testing123
             username: testuser
             password: testpass
-    verify:                                     # Configs for verifying the behaviour of FR in the state
-      timeout: 15                               # The timeout for this state/sub-test
-      timeout_mode: bound                       # bound: the state completes once every rule that requires a trigger to fire has matched
-                                                # window: the state runs for the whole timeout. Use window when the state has a never_fire rule
-                                                # Defaults to bound
+    verify:
+      timeout: 15
+      timeout_mode: bound
       triggers:
-      - request_sent:                           # A trigger to watch 
-          pattern:                              # A validation rule with configs/params
-            reg_pattern: (\w+) request sent
+      - request_sent:
+          all:
+            pattern:
+              reg_pattern: (\w+) request sent
+            range:
+              minimum: 4
+              maximum: 10
 ```
 
-# HOW-TO
-## Setup (PyPI)
-This package can be installed from our PyPI repo at https://pypi.inkbridge.io/radenv. Once installed, the following commands are available:
-- `radenv` - Runs the main tool for testing
-- `radenv-config` - The config builder that can render a jinja2 config to an <b>envionment</b> and <b>test</b> file.
-- `radenv-setup` - Setup tool that will create the `environments/`, `tests/`, and `data/` directories.
+| Key | Description |
+|-----|-------------|
+| `timeout` | The longest time, in seconds, that the states of the test may run. |
+| `state_order` | `sequence` runs the states in the order of the file. `random`, `unordered`, and `shuffle` run the states in a random order. `--seed` sets the seed of the order. Defaults to `sequence`. |
+| `states` | The states of the test, by name. |
+| `description` | A description of the state, for the logs. |
+| `host` | The actions to run, under the service name of the container that runs the actions. |
+| `verify.timeout` | The longest time, in seconds, that the state may run. Defaults to 15. |
+| `verify.timeout_mode` | See [Timeout modes](#timeout-modes). Defaults to `bound`. |
+| `verify.triggers` | A list of triggers, each with the rules that the values of the trigger must satisfy. |
 
-## Setup (Source)
-To use this tool, first clone the repo and run `make configure` to setup the environment and install the dependencies.
+radenv checks every test file when radenv loads the file, before radenv starts any container. An unknown action, an unknown rule, or a parameter that an action or a rule does not accept stops radenv with exit code 3. The error names the state, the trigger, and the parameter.
 
-Activate the python virtual environment using `source .venv/bin/activate`.
+The files in `tests/` are working examples. A test named `pass-*` passes on every sample environment, and a test named `fail-*` fails on every sample environment.
 
-## Docker Image
-You will need to install Docker.
+## Actions
 
-You now need to generate a docker image on your host by first stepping into your FreeRADIUS repo with and running `docker build -t fr-build-ubuntu22 -f scripts/docker/build/ubuntu22/Dockerfile .`. Once complete, change directories back to the repo for this tool.
+radenv runs the actions of a state in the order of the file, on the container that `host` names.
 
-Next, generate the compose and config files using `python3 -m radenv.config_builder example.yml.j2`.
+| Action | Parameters | What the action does |
+|--------|------------|-------------|
+| `access_request`, `radius_request` | `target`, `secret`, `username`, `password` | Runs `radtest` to send an Access-Request to the service that `target` names. |
+| `command`, `run_command`, `execute_command` | `command`, `detach` | Runs `command` with bash. In the command, `${service}` becomes the container name of the service. With `detach: true`, the command runs in the background, and radenv stops the test if the command exits with a code other than 0. |
+| `code` | `block` | Runs a block of Python on the machine that runs radenv. The block can use `logger` and `source` (the name of the container). |
+| `packet_loss` | `interface`, `loss` | Drops `loss` percent of the packets that the container sends on `interface`. |
+| `disconnect`, `network_disconnect` | `network` | Disconnects the container from a network of the environment, for example `default`. |
+| `reconnect`, `network_reconnect` | `network` | Reconnects the container to the network, with the aliases and the address that the container had before `disconnect`. |
 
-## Example
-### PyPI
-To use the tool, run `radenv <ARGS>`. For example:
-```
-radenv -v -t tests/pass-builtin-rules.yml
-```
+Send a request to a container before a `packet_loss` action on the container. In the sample environments, a client that had not reached the container before the packet loss started never reached the container.
 
-### Source
-Run `make test-framework -- <ARGS>`. For example:
-```
-make test-framework -- -v -t tests/pass-builtin-rules.yml
-```
+## Rules
 
-# Command Arguments
-`-h`, `--help` - Show help text.
+| Rule | Parameters | Passes when |
+|------|------------|-------------|
+| `pattern`, `regex` | `reg_pattern` | The value matches the regular expression, from the start of the value. |
+| `range`, `within_range` | `minimum`, `maximum` | The number in the value is between `minimum` and `maximum`, inclusive. In a value with a colon, the number is the text after the colon. |
+| `json` | one set of rules per field | The value is a JSON object, and each named field satisfies the rules for the field. |
+| `code` | `block` | A block of Python returns true. The block can use `logger` and `string` (the value). |
+| `pass`, `fire` | `msg` | The trigger fires. radenv shows `msg` in the results. |
+| `fail`, `never_fire` | `msg` | The trigger does not fire. radenv shows `msg` in the results. |
+| `all`, `all_pass` | rules | The value satisfies every rule in the list. |
+| `any`, `any_pass` | rules | The value satisfies at least one rule in the list. |
 
-`--compose` - Path to the Docker compose file or directory containing compose files to be used for testing. Defaults to the script source folder `environments/`.
+## How rules combine
 
-`-c`, `--config` - Path to a configuration file. This file can contain the test configs, compose configs, or both, and can be in either yaml or jinja2 format.
+A trigger can have several rules, and a trigger can fire several times in a state. radenv checks every value of a trigger against every rule of the trigger:
 
-`-t`, `--test` - Path to the test configuration file. Defaults to the directory named `tests/`.
+1. A rule passes when a value satisfies the rule.
+2. A rule fails when a value does not satisfy the rule. A failed rule stays failed for the rest of the state, even when later values satisfy the rule.
+3. A rule fails when the state ends before the trigger fires, unless the rule is `fail` or `never_fire`.
+4. A `fail` or `never_fire` rule passes until the trigger fires.
 
-`-d`, `--data` - Path to the data directory.
+A state passes when every rule of the state passes.
 
-`--filter` - Filter test logs by name. Format is a comma separated list of test names.
+## Timeout modes
 
-`-o`, `--output` - Path to output log file for test summaries. Defaults to `multi_server_test.log`.
+`verify.timeout_mode` decides when a state ends:
 
-`-s`, `--seed` - Numeric seed to use for shuffling random tests.
+- `bound` ends the state as soon as every rule has passed or failed, or when `verify.timeout` runs out.
+- `window` runs the state for the whole of `verify.timeout`.
 
-`--debug`, `-x` - Enable debug output.
-
-`--verbose`, `-v` - Enable verbose logging. More "v"'s set a higher verbose level.
+A `fail` or `never_fire` rule needs `window`, because the rule must watch the trigger for the whole state. radenv rejects a `bound` state that has a `fail` or `never_fire` rule. radenv also rejects a `bound` state that has no rule other than `fail` or `never_fire`.
 
 # Development
-Development notes.
 
-## Validation Rules
-Want to help out and write more rules? Great! Here's how:
+## Add a rule
 
-I have written the rule code to make implementing new rules very easy. Yay! To add a new rule, you first need to add a method to `radenv/rules/rules.py` to represent your rule. The method will need to match the signature `def <method_name>(logger: logging.Logger, string: str, **kwargs) -> bool`. For example:
+Add a function to `radenv/rules/rules.py`, then add the function to `RULES_MAP` under one or more names. The function takes the parameters of the rule as keyword arguments, plus `logger` and `string` (the value of the trigger). The function returns true when the value satisfies the rule:
+
 ```
-def foo(x: str, logger: logging.Logger, string: str) -> bool:
-        if string == x:
-                return True
-        return False
-```
+def equals(value: str, logger: logging.Logger, string: str) -> bool:
+    return string == value
 
-Then, to allow your rule to be used in the test framework, you will need to add it to the global map of known rules `RULES_MAP`:
-```
-RULES_MAP.update({"foo": foo, "example": foo})
-```
-This can be done on the next line after your rule method.
-
-Note: You can add multiple aliases for your rule, but I would recommend adding the name of the method as a bare minimum.
-
-## Events
-New events can be added to the `radenv/events` directory. If there is no suitable events file for your new event, create one.
-
-Similar to how new rules can be added, you write an event method and add it to the `EVENTS_MAP` global variable. The only requirement for the method is that it has a `logger: logging.Logger` parameter. For example:
-```
-def bar(x: int, source: ValidContainer, logger: logging.Logger) -> None:
-        docker.execute(source, ["bash", "-c", f"echo {x}"], detach=False)
-
-EVENTS_MAP.update({"bar": bar})
+RULES_MAP.update({"equals": equals})
 ```
 
-Note: If your event has a `source` parameter, the container the event is listed under will be passed to the event.
+radenv reads the signature of the function to check the parameters of the rule in each test file.
+
+## Add an action
+
+Add a function to a module in `radenv/events/`. Then add the function to `EVENTS_MAP` of the module under one or more names. Create a module when no module fits the action. radenv passes the parameters from the test file as keyword arguments, and adds the arguments below when the function accepts them:
+
+| Argument | Value |
+|----------|-------|
+| `source` | The name of the container that the state lists the action under. |
+| `target` | The `target` parameter, changed from a service name to the name of the container. |
+| `test_name` | The project name of the test. |
+| `monitor` | The crash monitor, which runs background commands. |
+| `logger` | The logger of the test. |
+
+```
+def echo(text: str, source: ValidContainer, logger: logging.Logger) -> None:
+    docker.execute(source, ["bash", "-c", f"echo {text}"])
+
+EVENTS_MAP.update({"echo": echo})
+```
+
+## Unit tests
+
+Run `python -m unittest discover -s unit_tests -t .` from the repository root. The unit tests do not need Docker.
