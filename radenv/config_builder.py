@@ -31,6 +31,8 @@ from typing import Tuple
 import jinja2
 import yaml
 
+from radenv import DEFAULT_LISTENER_DIR
+
 
 class NoQuotedMergeDumper(yaml.SafeDumper):
     """
@@ -385,7 +387,7 @@ def parse_args(args=None, prog="radenv-config") -> argparse.Namespace:
         dest="socket_dir",
         type=Path,
         help="Path to the directory to store socket files.",
-        default=Path("/var/run/multi-test"),
+        default=DEFAULT_LISTENER_DIR,
     )
     parser.add_argument(
         "--vars-file",

@@ -27,7 +27,7 @@ import signal
 import sys
 from pathlib import Path
 
-from radenv import ExitCodes, logging_helper
+from radenv import DEFAULT_LISTENER_DIR, ExitCodes, logging_helper
 from radenv.crash_monitor import CrashMonitor
 from radenv.states.state_tools import generate_states
 from radenv.custom_test import (
@@ -456,7 +456,7 @@ def parse_args(args=None, prog=__package__) -> argparse.Namespace:
         dest="listener_dir",
         type=Path,
         help="Path to the directory to store listener files.",
-        default=Path("/var/run/multi-test"),
+        default=DEFAULT_LISTENER_DIR,
     )
     parser.add_argument(
         "--use-files",
@@ -575,7 +575,15 @@ def interface() -> None:
                 "Listener directory %s does not exist, creating it.",
                 parsed_args.listener_dir,
             )
-            parsed_args.listener_dir.mkdir(parents=True, exist_ok=True)
+            try:
+                parsed_args.listener_dir.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                logger.error(
+                    "Stopping, could not create listener directory %s: %s. "
+                    "Pass --listener-dir with a directory you can write to",
+                    parsed_args.listener_dir, e.strerror,
+                )
+                return ExitCodes.GENERAL_EXCEPTION
 
         global listener_dir
         listener_dir = parsed_args.listener_dir

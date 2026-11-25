@@ -16,6 +16,11 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE."""
 
 import enum
+from pathlib import Path
+import tempfile
+
+# Writable without root on every platform, unlike /var/run.
+DEFAULT_LISTENER_DIR = Path(tempfile.gettempdir(), "multi-test")
 
 class ExitCodes(enum.IntEnum):
     """

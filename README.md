@@ -71,7 +71,7 @@ When several tests run, radenv exits with the highest code of all the tests.
 | `-t`, `--test` | The test file, or a directory of test files. Defaults to `tests/`. |
 | `-c`, `--config` | A YAML or Jinja2 file that holds test configuration, environment configuration, or both. |
 | `-d`, `--data` | The data directory. Defaults to `$DATA_PATH`, or to `data/` when `DATA_PATH` is not set. |
-| `--listener-dir` | The directory for the listener sockets or files. Defaults to `/var/run/multi-test`. On macOS, pass a directory that you can write to. |
+| `--listener-dir` | The directory for the listener sockets or files. Defaults to `multi-test` in the system temporary directory, for example `/tmp/multi-test`. |
 | `--use-files` | Read triggers from a file instead of a unix socket. See [Listeners](#listeners). |
 | `--log-dir` | The directory for the container logs. Defaults to `logs/`. |
 | `--enable-container-logs`, `--no-enable-container-logs` | Write the output of each container to `<log-dir>/<container>.log`. Defaults to on. A failed `docker compose up` always writes the container logs. |
