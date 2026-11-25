@@ -666,4 +666,4 @@ def interface() -> None:
 
 
 if __name__ == "__main__":
-    interface()
+    sys.exit(interface())
