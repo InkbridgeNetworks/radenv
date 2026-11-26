@@ -96,7 +96,7 @@ def generate_states(
 
     if state_order in ["random", "unordered", "shuffle"]:
         # Shuffle the states randomly
-        if not seed:
+        if seed is None:
             seed = random.randint(0, 2**32 - 1)
 
         test_logger.info("Shuffling states with seed: %d", seed)
