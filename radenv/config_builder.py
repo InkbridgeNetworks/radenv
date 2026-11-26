@@ -90,7 +90,9 @@ def _parse_config(config: dict) -> Tuple[dict, dict]:
                         updated_services[service_name] = service_config
                     compose_configs["services"] = updated_services
                 else:
-                    compose_configs["services"] = compose_value
+                    # Other keys, such as networks and volumes, are top-level
+                    # Compose keys.
+                    compose_configs[compose_key] = compose_value
         else:
             other_configs[key] = value
 
