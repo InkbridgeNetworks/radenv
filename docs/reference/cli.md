@@ -85,7 +85,7 @@ A container or background command fails in any of the cases below:
 
 A container that exits with code 0 is not a failure, because FreeRADIUS exits with code 0 when a load generator (`proto_load`) finishes.
 
-An unknown or malformed argument stops radenv before any test runs, with code 2 and a usage message. Code 2 then does not mean a timeout. Check stderr for the usage message.
+An unknown or malformed argument stops radenv before any test runs, with code 3 and a usage message on stderr.
 
 When `-t` names a directory, one invalid test file stops the whole run with exit code 3, before any container starts. See [Checks when radenv loads a test file](test-file.md#checks-when-radenv-loads-a-test-file).
 
@@ -134,7 +134,7 @@ Renders a `.yml` file or a `.j2` Jinja2 template into an environment file and a 
 | `--test_output` | `tests/test_configs.yml` | The file for the test configuration. |
 | `-d`, `--data_path` | `$DATA_PATH`, or `data/` when `DATA_PATH` is not set | The data directory. radenv-config creates the directory, and sets `DATA_PATH` for the template. |
 | `--socket-dir` | `multi-test` in the system temporary directory | The listener directory. radenv-config creates the directory, and sets `LISTENER_DIR` for the template. |
-| `--aux-file` | off | Render a `.j2` template as the template is, without splitting the result. |
+| `--aux-file` | off | Render a `.j2` template as the template is, without splitting the result. Without `--aux-file`, radenv-config rejects the arguments below that apply only with `--aux-file`, and exits with code 1. |
 | `--vars-file` | none | With `--aux-file`, a YAML file of template variables. |
 | `-D`, `--define` | none | With `--aux-file`, one template variable as `NAME=VALUE`. Repeat the argument for more variables. A variable from `-D` replaces the same variable from `--vars-file`. |
 | `--include-path` | none | With `--aux-file`, one more directory to search for included templates. Repeat the argument for more directories. |
