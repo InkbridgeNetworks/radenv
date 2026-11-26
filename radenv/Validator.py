@@ -21,6 +21,7 @@ The validator applies the events of a state to the checks of the state.
 
 import asyncio
 from enum import Enum
+import json
 import logging
 
 from termcolor import colored
@@ -73,6 +74,7 @@ class Validator:
         self.logger = logger
 
         self.arrivals = 0
+        self.events: list[dict] = []
         # A check that can pass without an event takes no part in the order.
         self.ordered = [check for check in checks if check.minimum > 0]
 
@@ -81,6 +83,7 @@ class Validator:
         Apply one event to every check that the event qualifies for.
         """
         self.arrivals += 1
+        self.events.append(event)
         for check in self.checks:
             if not check.qualifies(event):
                 continue
@@ -129,47 +132,55 @@ class Validator:
             #  so state_completed may already hold a result.
             if (self.timeout_mode is TimeoutMode.BOUND and self.satisfied
                     and not self.state_completed.done()):
-                self.logger.info("Completing the state, every check is settled")
+                self.logger.debug("Completing the state, every check is settled")
                 self.state_completed.set_result(True)
 
         self.logger.debug("Validator finished processing events.")
 
-    def get_results_str(self, detailed: bool = False) -> str:
+    def get_results_str(self, title: str, level: int = 0) -> str:
         """
-        Describe the result of each check, and the totals.
+        Describe the result of each check of the state.
 
         Args:
-            detailed (bool): Also describe the checks that passed.
+            title (str): What the first line names, for example the test and
+                the state.
+            level (int): 1 also lists the events of each check, and 2 also
+                lists every event of the state.
         """
-        header = "Validation Results" + (" (Detailed)" if detailed else "")
-        rule = "-" * len(header) + "\n"
-        lines = ["\n", rule, header + "\n", rule]
+        passed = sum(1 for check in self.checks if check.passed)
+        noun = "check" if len(self.checks) == 1 else "checks"
+        lines = [f"{title}: {passed} of {len(self.checks)} {noun} passed\n"]
 
-        passed = 0
         for check in self.checks:
             received = f"{check.count} event{'' if check.count == 1 else 's'}"
             if check.passed:
-                passed += 1
-                if detailed:
-                    lines.append(f"{colored(check.name, 'green')}: passed, "
-                                 f"{received}\n")
-                continue
+                lines.append(f"    {colored(check.name, 'green')}: passed, "
+                             f"{received}\n")
+            else:
+                lines.append(f"    {colored(check.name, 'red')}: failed, "
+                             f"{received}\n")
+                if check.count < check.minimum:
+                    noun = "event" if check.minimum == 1 else "events"
+                    lines.append(f"        expected {check.expected_count()} "
+                                 f"{noun}, received {check.count}\n")
+                for failure in check.failures:
+                    lines.append(f"        {colored(failure.reason, 'red')}\n")
+                    for value in failure.received:
+                        lines.append(f"            received: "
+                                     f"{colored(value, 'yellow')}\n")
+            if level >= 1:
+                for event in check.events:
+                    lines.append(f"        event: {compact(event)}\n")
 
-            lines.append(f"{colored(check.name, 'red')}: failed\n")
-            if check.count < check.minimum:
-                noun = "event" if check.minimum == 1 else "events"
-                lines.append(f"    expected {check.expected_count()} {noun}, "
-                             f"received {check.count}\n")
-            for failure in check.failures:
-                lines.append(f"    {colored(failure.reason, 'red')}\n")
-                for value in failure.received:
-                    lines.append(f"        received: {colored(value, 'yellow')}\n")
-
-        total = len(self.checks)
-        failures = total - passed
-        lines.append(rule)
-        lines.append(f"Passed: {colored(passed, 'green') if passed else passed} "
-                     f"/ {total} (Failures: "
-                     f"{colored(failures, 'red') if failures else failures})\n")
-        lines.append(rule)
+        if level >= 2:
+            lines.append(f"    every event of the state ({len(self.events)}):\n")
+            for event in self.events:
+                lines.append(f"        {compact(event)}\n")
         return "".join(lines)
+
+
+def compact(event: dict) -> str:
+    """
+    Write an event as one line of JSON.
+    """
+    return json.dumps(event, separators=(", ", ": "), default=str)

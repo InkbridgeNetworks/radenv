@@ -515,8 +515,8 @@ def parse_args(args=None, prog=__package__) -> argparse.Namespace:
         "-v",
         dest="verbose",
         action="count",
-        help="Also list the checks that passed in the results.  Repeating "
-             "the flag changes nothing.",
+        help="List the events of each check in the results.  Give the flag "
+             "twice to also list every event of each state.",
     )
     parser.add_argument(
         "--log-dir",

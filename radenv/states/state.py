@@ -99,10 +99,10 @@ class State:
 
         # Set up the timeout to mark the state as completed after the specified duration
         def on_timeout() -> None:
-            self.logger.info("State timed out after %d seconds", self.timeout)
+            self.logger.debug("State timed out after %d seconds", self.timeout)
 
             if not self.state_completed.done():
-                self.logger.info("Marking state as completed due to timeout.")
+                self.logger.debug("Marking state as completed due to timeout.")
                 self.state_completed.set_result(True)
 
         self._timeout_handle = loop.call_later(self.timeout, on_timeout)

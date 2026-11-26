@@ -30,6 +30,7 @@ import yaml
 
 from radenv import ExitCodes, logging_helper
 from radenv import tap
+from radenv.Validator import TimeoutMode
 from radenv.crash_monitor import CrashMonitor
 from radenv.states.state import State
 from radenv.listener import Listener, SocketListener, FileListener
@@ -598,13 +599,22 @@ class Test:
 
             # Now, enter the state
             self.logger.debug("Entering state: %s", state.name)
+            started = self.loop.time()
             await state.enter_state()
 
             # Wait for the state to complete
             self.logger.debug("Waiting for state completion: %s", state.name)
             await state.wait_for_completion()
 
-            self.logger.info("State completed: %s", state.name)
+            validator = state.validator
+            if validator.timeout_mode is TimeoutMode.WINDOW:
+                how = "at the end of its window"
+            elif validator.satisfied:
+                how = "when every check settled"
+            else:
+                how = "at its timeout"
+            self.logger.info("State %s ended after %.1f seconds, %s",
+                             state.name, self.loop.time() - started, how)
 
             # The watcher reports a change after the change happened, so a
             # trigger can arrive during the state without the validator of
@@ -625,7 +635,8 @@ class Test:
                 state.validator.validate(self.queue.get_nowait())
 
             # Get the results string and code from the validator
-            result_str = state.validator.get_results_str(self.detail_level > 0)
+            result_str = state.validator.get_results_str(
+                f"{self.name}, state {state.name}", self.detail_level)
             test_results.append(result_str)
 
             # Determine if there were any failures, add to state failures array
@@ -633,12 +644,7 @@ class Test:
             test_state_has_failures = state.validator.has_failures()
             test_has_failures.append(test_state_has_failures)
 
-            self.logger.info(
-                " %s%s%s",
-                f"Test.{self.name}.{self.compose_file.stem}",
-                result_str,
-                f"(State: {state.name}{f', Has Failures: {test_state_has_failures}' if test_state_has_failures else ''})",
-            )
+            self.logger.info("%s", result_str.rstrip("\n"))
 
         self.logger.info("Test completed: %s", self.name)
 
