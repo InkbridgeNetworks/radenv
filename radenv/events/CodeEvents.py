@@ -38,7 +38,6 @@ def code(block: str, source: ValidContainer, logger: logging.Logger) -> None:
         source (ValidContainer): The container to execute the code in.
         logger (logging.Logger): Logger for debug output.
     """
-    # TODO: Implement code safety checks before execution
     logger.debug("Executing code block for event.")
 
     indented_block = "\n".join(f"    {line}" for line in block.splitlines())
