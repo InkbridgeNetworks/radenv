@@ -144,7 +144,7 @@ def build_tests(
 
             try:
                 monitor = CrashMonitor(test_name, loop, test_logger, log_dir)
-                timeout, states = generate_states(
+                timeout, environment_timeout, states = generate_states(
                     loop, test_file, test_name, test_logger, seed=seed,
                     monitor=monitor,
                 )
@@ -162,7 +162,9 @@ def build_tests(
                         project_name=project_name,
                         log_dir=log_dir,
                         monitor=monitor,
-                        setup_timeout=setup_timeout,
+                        setup_timeout=(environment_timeout
+                                   if environment_timeout is not None
+                                   else setup_timeout),
                     )
                 )
             except ValueError as e:
@@ -194,7 +196,7 @@ def build_tests(
                     )
 
             monitor = CrashMonitor(test_name, loop, test_logger, log_dir)
-            timeout, states = generate_states(
+            timeout, environment_timeout, states = generate_states(
                 loop, config, test_name, test_logger, seed=seed,
                 monitor=monitor,
             )
@@ -212,7 +214,9 @@ def build_tests(
                     project_name=project_name,
                     log_dir=log_dir,
                     monitor=monitor,
-                    setup_timeout=setup_timeout,
+                    setup_timeout=(environment_timeout
+                                   if environment_timeout is not None
+                                   else setup_timeout),
                 )
             )
         except ValueError as e:
