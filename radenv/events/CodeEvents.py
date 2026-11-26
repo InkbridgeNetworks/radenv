@@ -37,6 +37,9 @@ def code(block: str, source: ValidContainer, logger: logging.Logger) -> None:
         block (str): The code block to execute.
         source (ValidContainer): The container to execute the code in.
         logger (logging.Logger): Logger for debug output.
+
+    Raises:
+        RuntimeError: If the code block raises, so that the test stops.
     """
     logger.debug("Executing code block for event.")
 
@@ -49,7 +52,7 @@ def code(block: str, source: ValidContainer, logger: logging.Logger) -> None:
         local_vars.get("_event_func", lambda: None)()
         logger.debug("Code block executed successfully.")
     except Exception as e:
-        logger.error("Error executing code block: %s", e)
+        raise RuntimeError(f"code action raised {type(e).__name__}: {e}") from e
 
 
 EVENTS_MAP.update({"code": code})

@@ -229,7 +229,7 @@ radenv runs the actions of a state in the order of the file, on the container th
 |--------|------------|-------------|
 | `access_request`, `radius_request` | `target`, `secret`, `username`, `password` | Runs `radtest` to send an Access-Request to the service that `target` names. See [The reply to an Access-Request](#the-reply-to-an-access-request). |
 | `command`, `run_command`, `execute_command` | `command`, `detach` | Runs `command` with bash. In the command, `${service}` becomes the container name of the service. With `detach: true`, the command runs in the background, and radenv stops the test if the command exits with a code other than 0. |
-| `code` | `block` | Runs a block of Python on the machine that runs radenv. The block can use `logger` and `source` (the name of the container). |
+| `code` | `block` | Runs a block of Python on the machine that runs radenv. The block can use `logger` and `source` (the name of the container). An exception from the block fails the action. |
 | `packet_loss` | `interface`, `loss` | Drops `loss` percent of the packets that the container sends on `interface`. radenv stops the test with exit code 3 when `tc` cannot apply the packet loss. |
 | `disconnect`, `network_disconnect` | `network` | Disconnects the container from a network of the environment, for example `default`. |
 | `reconnect`, `network_reconnect` | `network` | Reconnects the container to the network, with the aliases and the address that the container had before `disconnect`. |
