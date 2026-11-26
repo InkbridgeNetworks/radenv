@@ -62,6 +62,28 @@ When several tests run, radenv exits with the highest code of all the tests.
 | 2 | A test ran longer than `timeout`, or the setup of a test ran longer than `environment_timeout` or `--setup-timeout`. |
 | 3 | radenv failed for another reason, for example an invalid test file. |
 
+## TAP output
+
+radenv writes the results of each test to `<log-dir>/<test>.tap`, in Test Anything Protocol (TAP) version 14. Each state is a subtest, and each check is one test point in the subtest. A failed check carries a YAML block with the count and the failed conditions:
+
+```
+TAP version 14
+1..1
+# Subtest: send_request
+    1..2
+    ok 1 - query_sent
+    not ok 2 - request_complete
+      ---
+      message: expected at least 1 event, received 0
+      count:
+        minimum: 1
+        received: 0
+      ...
+not ok 1 - send_request
+```
+
+A state that did not end, because the test stopped or timed out, is `not ok`, with the reason in the YAML block. With `--tap`, radenv also writes one TAP document for the whole run to stdout, with each test as a subtest, so that a CI job can pass the results to a TAP reader.
+
 ## Command arguments
 
 | Argument | Description |
@@ -76,6 +98,7 @@ When several tests run, radenv exits with the highest code of all the tests.
 | `--log-dir` | The directory for the container logs. Defaults to `logs/`. |
 | `--enable-container-logs`, `--no-enable-container-logs` | Write the output of each container to `<log-dir>/<container>.log`. Defaults to on. A failed `docker compose up` always writes the container logs. |
 | `--setup-timeout` | The longest time, in seconds, that the setup of a test may take, not counting image builds. Defaults to 300. `environment_timeout` in a test file overrides the flag for the test. |
+| `--tap` | Write the results of the run to stdout as Test Anything Protocol (TAP) version 14, and write the other output to stderr. See [TAP output](#tap-output). |
 | `--project-name` | The Docker Compose project name. Defaults to `<test>-<environment>`. |
 | `--force-build` | Build the images of the environment even when the images exist. |
 | `--filter` | Show only the log lines of the named tests. Takes a comma-separated list of test names. |

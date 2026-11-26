@@ -72,9 +72,20 @@ def setup_logging(level: int = logging.INFO) -> None:
     logger.addHandler(warning_handler)
     logger.addHandler(error_handler)
 
-    logger.info(
+    logger.debug(
         "Logging is set up with level: %s", logging.getLevelName(level)
     )
+
+
+def send_info_to_stderr() -> None:
+    """
+    Write INFO messages to stderr, so that stdout holds only the TAP output.
+    The test loggers share the handlers of the main logger, so call this
+    before radenv builds the tests.
+    """
+    for handler in logger.handlers:
+        if isinstance(handler, logging.StreamHandler) and handler.stream is sys.stdout:
+            handler.setStream(sys.stderr)
 
 
 def add_debug_logging(logger_obj: logging.Logger = logger) -> None:
