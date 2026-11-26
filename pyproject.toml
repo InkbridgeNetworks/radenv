@@ -33,6 +33,7 @@ dependencies = [
     "termcolor",
     "aiofiles",
     "watchfiles",
+    "jsonpath-ng",
 ]
 
 [tool.hatch.version]
@@ -47,3 +48,4 @@ Issues = "https://github.com/InkbridgeNetworks/radenv/issues"
 radenv = "radenv.multi_server_test:interface"
 radenv-config = "radenv.config_builder:interface"
 radenv-setup = "radenv.setup_utils:main"
+radenv-migrate = "radenv.migrate:interface"

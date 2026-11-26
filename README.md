@@ -1,14 +1,14 @@
 # radenv
 
-radenv tests FreeRADIUS servers that run in Docker containers. For each test, radenv starts a group of containers from a Docker Compose file, runs the states of the test in order, and checks the triggers that FreeRADIUS fires in each state.
+radenv tests FreeRADIUS servers that run in Docker containers. For each test, radenv starts a group of containers from a Docker Compose file, runs the states of the test in order, and checks the events that FreeRADIUS reports in each state.
 
 A test run uses three inputs:
 
 1. An environment: a Docker Compose file in `environments/` that describes the containers.
-2. A test file: a YAML file in `tests/` that lists the states. Each state lists the actions to run on the containers, and the rules that the triggers must satisfy.
+2. A test file: a YAML file in `tests/` that lists the states. Each state lists the actions to run on the containers, and the checks that the events of the state must pass.
 3. Data: the files in `data/` that the environments mount into the containers, for example the FreeRADIUS configuration in `data/freeradius/default/`.
 
-FreeRADIUS reports each trigger to radenv through the `linelog` module. FreeRADIUS writes one line for each trigger. The line holds the name of the trigger followed by a value, for example `request_sent sql request sent: 5`. radenv checks the value (`sql request sent: 5`) against the rules for the trigger (`request_sent`).
+FreeRADIUS reports each event to radenv through the `linelog` module, as one line for each event. See [Events](#events).
 
 # Install
 
@@ -72,7 +72,7 @@ When several tests run, radenv exits with the highest code of all the tests.
 | `-c`, `--config` | A YAML or Jinja2 file that holds test configuration, environment configuration, or both. |
 | `-d`, `--data` | The data directory. Defaults to `$DATA_PATH`, or to `data/` when `DATA_PATH` is not set. |
 | `--listener-dir` | The directory for the listener sockets or files. Defaults to `multi-test` in the system temporary directory, for example `/tmp/multi-test`. |
-| `--use-files` | Read triggers from a file instead of a unix socket. See [Listeners](#listeners). |
+| `--use-files` | Read events from a file instead of a unix socket. See [Listeners](#listeners). |
 | `--log-dir` | The directory for the container logs. Defaults to `logs/`. |
 | `--enable-container-logs`, `--no-enable-container-logs` | Write the output of each container to `<log-dir>/<container>.log`. Defaults to on. A failed `docker compose up` always writes the container logs. |
 | `--setup-timeout` | The longest time, in seconds, that the setup of a test may take, not counting image builds. Defaults to 300. `environment_timeout` in a test file overrides the flag for the test. |
@@ -100,7 +100,7 @@ The files in `environments/` are working examples.
 
 ## Listeners
 
-radenv reads the triggers from a listener in `LISTENER_DIR`. Each test has one listener, named after the project of the test:
+radenv reads the events from a listener in `LISTENER_DIR`. Each test has one listener, named after the project of the test:
 
 - By default, the listener is a unix socket, `<project>.sock`.
 - With `--use-files`, the listener is a file, `<project>.txt`. Use `--use-files` when the containers cannot reach a unix socket on the host, for example with Docker Desktop on macOS.
@@ -126,11 +126,21 @@ entrypoint:
   exec /docker-entrypoint.sh "$@"
 ```
 
-In a trigger, call `%linelog_test_framework()` to write a line to the listener:
+In a trigger, call `%linelog_test_framework()` to write an event to the listener:
 
 ```
-request_sent = %linelog_test_framework("request_sent ${....:name} request sent")
+request_sent = %linelog_test_framework("{\"trigger\": \"request_sent\", \"msg\": {\"module\": \"${....:name}\"}}")
 ```
+
+### Events
+
+Each event is one line that holds one JSON object. The field `trigger` is required, and names the event. The other fields are free:
+
+```
+{"trigger": "request_sent", "msg": {"module": "sql", "count": 5}}
+```
+
+radenv also accepts the radenv 1 line format, `<trigger> <value>`, for example `request_sent sql request sent: 5`. radenv turns the line into an event with the value in `msg`: `{"trigger": "request_sent", "msg": "sql request sent: 5"}`. When the value is a JSON object or array, `msg` holds the parsed value instead of the text.
 
 ## The test subnet
 
@@ -152,7 +162,7 @@ entrypoint:
 
 radenv waits until each container with a healthcheck reports healthy, then runs the first state. The wait counts towards `--setup-timeout`. Without a healthcheck, the first state can start before FreeRADIUS is ready, and FreeRADIUS does not receive the first request.
 
-In the sample environments, the healthcheck checks that FreeRADIUS has bound UDP port 1812 (`0714` in hex). Do not use a request to FreeRADIUS, such as Status-Server, as a healthcheck. A request fires the triggers that the tests count.
+In the sample environments, the healthcheck checks that FreeRADIUS has bound UDP port 1812 (`0714` in hex). Do not use a request to FreeRADIUS, such as Status-Server, as a healthcheck. A request fires the triggers whose events the tests count.
 
 ```
 healthcheck:
@@ -175,51 +185,61 @@ radenv reports the failure and exits with code 1. A container that exits with co
 
 # Write a test
 
-A test is a YAML file. The example below sends one Access-Request. The test passes when FreeRADIUS reports that the `sql` module sent a request, and the number in the report is between 4 and 10:
+A test is a YAML file. The example below sends one Access-Request. The test passes when FreeRADIUS reports that the `sql` module sent a request between 4 and 10 times, then reports that the request completed, and never reports a backlog:
 
 ```
 timeout: 40
 state_order: sequence
 states:
-  state_1:
-    description: Basic access-request test
-    host:
-      radius-client:
-        actions:
-        - access_request:
-            target: freeradius
-            secret: testing123
-            username: testuser
-            password: testpass
-    verify:
-      timeout: 15
-      timeout_mode: bound
-      triggers:
-      - request_sent:
-          all:
-            pattern:
-              reg_pattern: (\w+) request sent
-            range:
-              minimum: 4
-              maximum: 10
+- name: send_request
+  description: Send one Access-Request
+  host:
+    radius-client:
+      actions:
+      - access_request:
+          target: freeradius
+          secret: testing123
+          username: testuser
+          password: testpass
+  verify:
+    timeout: 15
+    timeout_mode: bound
+    check_order: ordered
+    checks:
+    - name: query_sent
+      qualifiers:
+        trigger: request_sent
+      conditions:
+        msg:
+          range:
+            minimum: 4
+            maximum: 10
+    - name: request_complete
+      qualifiers:
+        trigger: request_complete
+    - name: no_backlog
+      qualifiers:
+        trigger: request_backlog
+      count: 0
 ```
 
 | Key | Description |
 |-----|-------------|
 | `timeout` | The longest time, in seconds, that the states of the test may run. |
 | `environment_timeout` | The longest time, in seconds, that the setup of the test may take, not counting image builds. Overrides `--setup-timeout` for the test. |
-| `state_order` | `sequence` runs the states in the order of the file. `random`, `unordered`, and `shuffle` run the states in a random order. `--seed` sets the seed of the order. Defaults to `sequence`. |
-| `states` | The states of the test, by name. |
+| `state_order` | `sequence` runs the states in the order of the file. `random`, `unordered`, or `shuffle` runs the states in a random order, which `--seed` sets. Defaults to `sequence`. |
+| `states` | The states of the test, as a list. |
+| `name` | The name of a state. Required, and unique within the test. |
 | `description` | A description of the state, for the logs. |
 | `host` | The actions to run, under the service name of the container that runs the actions. |
 | `verify.timeout` | The longest time, in seconds, that the state may run. Defaults to 15. |
-| `verify.timeout_mode` | See [Timeout modes](#timeout-modes). Defaults to `bound`. |
-| `verify.trigger_mode` | See [Trigger modes](#trigger-modes). Defaults to `unordered`. |
-| `verify.triggers` | A list of triggers, each with the rules that the values of the trigger must satisfy. |
+| `verify.timeout_mode` | See [When a state ends](#when-a-state-ends). Defaults to `bound`. |
+| `verify.check_order` | See [Order](#order). Defaults to `unordered`. |
+| `verify.checks` | The checks of the state, as a list. See [Checks](#checks). |
 
-radenv checks every test file when radenv loads the file, before radenv starts any container. An unknown key, an unknown action, an unknown rule, or a parameter that an action or a rule does not accept stops radenv with exit code 3. The error names the state, the trigger, and the parameter.
+radenv validates every test file when radenv loads the file, before radenv starts any container. An unknown key, a duplicate name, an unknown action, an unknown rule, a parameter that an action or a rule does not accept, an invalid path, and a malformed `count` each stop radenv with exit code 3. The error names the state, the check, and the problem.
 
-The files in `tests/` are working examples. A test named `pass-*` passes on every sample environment, and a test named `fail-*` fails on every sample environment.
+The files in `tests/` are working examples. A test named `pass-*` passes on every sample environment, and a test named `fail-*` fails on every sample environment. To rewrite a radenv 1 test file in this format, see [Migrate a radenv 1 test](#migrate-a-radenv-1-test).
 
 ## Actions
 
@@ -238,74 +258,127 @@ Send a request to a container before a `packet_loss` action on the container. In
 
 ## The reply to an Access-Request
 
-`radtest` runs in the background, so the state carries on while `radtest` waits for the reply. When `radtest` finishes, radenv adds the trigger `access_request_reply` to the state, with the type of the reply, for example `Access-Accept`. The value is `none` when no reply arrived before `radtest` gave up. Check the reply with the rules of any other trigger:
+`radtest` runs in the background, so the state carries on while `radtest` waits for the reply. When `radtest` finishes, radenv adds the event `{"trigger": "access_request_reply", "msg": "Access-Accept"}` to the state, with the type of the reply in `msg`. `msg` is `none` when no reply arrived before `radtest` gave up. Check the reply like any other event:
 
 ```
-triggers:
-- access_request_reply:
-    pattern:
-      reg_pattern: Access-Accept$
+checks:
+- name: accepted
+  qualifiers:
+    trigger: access_request_reply
+  conditions:
+    msg: Access-Accept
 ```
 
-A state that has no rule for `access_request_reply` ignores the trigger.
+## Checks
+
+A check selects events with qualifiers, tests each selected event with conditions, and counts the selected events:
+
+| Key | Description |
+|-----|-------------|
+| `name` | The name of the check. Required, and unique within the state. |
+| `qualifiers` | The paths that select the events of the check, each with rules. Required. |
+| `conditions` | The paths that every selected event must satisfy, each with rules. |
+| `count` | How many events the check must select. See [Count](#count). |
+
+Each key under `qualifiers` and `conditions` is a JSONPath into the event, without the leading `$.`. For example, `msg.count` selects the field `count` of the field `msg`, and `msg.Status-Server-Result` selects a field with dashes in the name. Quote a field name that contains a dot, for example `msg.'a.b'`. A path can select several values, for example `msg.servers[*].state`, and every value must satisfy the rules of the path.
+
+radenv applies each event to each check in three steps:
+
+1. radenv resolves each qualifier path. When a path selects no value, or a value fails the rules of the path, the event does not belong to the check.
+2. radenv adds one to the count of the check.
+3. radenv resolves each condition path. When a path selects no value, or a value fails the rules of the path, the check fails, and the results show the received value.
+
+A check that fails a condition stays failed, even when later events satisfy the conditions. One event can belong to several checks.
 
 ## Rules
 
+The rules of a path are either a regular expression, or a map from rule names to the parameters of each rule. A regular expression is the same as the `pattern` rule:
+
+```
+conditions:
+  msg.module: sql
+  msg.count:
+    range:
+      minimum: 4
+      maximum: 10
+```
+
 | Rule | Parameters | Passes when |
 |------|------------|-------------|
-| `pattern`, `regex` | `reg_pattern` | The value matches the regular expression, from the start of the value. |
-| `range`, `within_range` | `minimum`, `maximum` | The number in the value is between `minimum` and `maximum`, inclusive. In a value with a colon, the number is the text after the colon. |
-| `json` | one set of rules per field | The value is a JSON object, and each named field satisfies the rules for the field. |
-| `code` | `block` | A block of Python returns true. The block can use `logger` and `string` (the value). |
-| `pass`, `fire` | `msg` | The trigger fires. radenv shows `msg` in the results. |
-| `fail`, `never_fire` | `msg` | The trigger does not fire. radenv shows `msg` in the results. |
-| `all`, `all_pass` | rules | The value satisfies every rule in the list. |
-| `any`, `any_pass` | rules | The value satisfies at least one rule in the list. |
+| `pattern`, `regex` | `reg_pattern` | The regular expression matches the whole value. |
+| `range`, `within_range` | `minimum`, `maximum` | The value holds a number between `minimum` and `maximum`, inclusive. |
+| `code` | `block` | A block of Python returns true. The block can use `value` (the parsed value), `string` (the text of the value), and `logger`. |
+| `all`, `all_pass` | rules | The value satisfies every rule in the map. |
+| `any`, `any_pass` | rules | The value satisfies at least one rule in the map. |
 
-## How rules combine
+`pattern` matches the whole value, so `request_sent` does not match `request_sent_failed`. Add `.*` to match the start of a value only. `pattern` receives a number, boolean, or null as JSON text, for example `5`, and an object or array as compact JSON text.
 
-A trigger can have several rules, and a trigger can fire several times in a state. radenv checks every value of a trigger against every rule of the trigger:
+`range` accepts a JSON number, or text that holds a number. For text in the radenv 1 format, `range` also accepts the number after the first colon, for example `5` in `sql request sent: 5`.
 
-1. A rule passes when a value satisfies the rule.
-2. A rule fails when a value does not satisfy the rule. A failed rule stays failed for the rest of the state, even when later values satisfy the rule.
-3. A rule fails when the state ends before the trigger fires, unless the rule is `fail` or `never_fire`.
-4. A `fail` or `never_fire` rule passes until the trigger fires.
+## Count
 
-A state passes when every rule of the state passes.
+`count` sets how many events the check must select during the state:
 
-## Timeout modes
+| `count` | Meaning |
+|---------|---------|
+| omitted | At least one event. |
+| `3` | Exactly three events. |
+| `0` | No event. A selected event fails the check. |
+| `{minimum: 2}` | At least two events. |
+| `{maximum: 5}` | At most five events, and possibly none. |
+| `{minimum: 2, maximum: 5}` | Between two and five events, inclusive. |
+
+A check passes when the check has not failed a condition, and the count is within the limits when the state ends. Because the default `count` requires one event, a check on a trigger that never fires fails.
+
+## When a state ends
 
 `verify.timeout_mode` decides when a state ends:
 
-- `bound` ends the state as soon as every rule has passed or failed, or when `verify.timeout` runs out.
+- `bound` ends the state as soon as every check is settled, or when `verify.timeout` runs out.
 - `window` runs the state for the whole of `verify.timeout`.
 
-A `fail` or `never_fire` rule needs `window`, because the rule must watch the trigger for the whole state. radenv rejects a `bound` state that has a `fail` or `never_fire` rule. radenv also rejects a `bound` state that has no rule other than `fail` or `never_fire`.
+A check is settled in either of two cases:
 
-On macOS, radenv receives the triggers from a `--use-files` listener only when each state ends. Because of that delay, a `bound` state on macOS runs for the whole of `verify.timeout`. The results of the rules do not change.
+1. The check has failed.
+2. The count of the check has reached the minimum, and the check has no maximum.
 
-## Trigger modes
+A check with a maximum, for example `count: 0`, settles only by failing, because a later event can still exceed the maximum. Because of that, a `bound` state that holds such a check watches the check until `verify.timeout` runs out.
 
-`verify.trigger_mode` decides whether the order of the triggers matters:
+On macOS, radenv receives the events from a `--use-files` listener only when each state ends. Because of that delay, a `bound` state on macOS runs for the whole of `verify.timeout`. The results of the checks do not change.
 
-- `unordered` accepts the triggers in any order.
-- `ordered` requires the first firing of each trigger to come after the first firing of every trigger that the test lists before the trigger. For example, the triggers `a`, `b`, and `c` must first fire as `a`, then `b`, then `c`. Later firings of a trigger do not affect the order.
+## Order
 
-In an `ordered` state, radenv checks the order with one extra rule on each trigger after the first, for example `order: after a, b` on `c`. A trigger whose only rules are `fail` or `never_fire` is not part of the order. An `ordered` state lists each trigger once.
+`verify.check_order` decides whether the order of the events matters:
 
-radenv sees the triggers in the order that the triggers reach the listener. When several FreeRADIUS containers write to one listener, the order between triggers from different containers depends on timing.
+- `unordered` accepts the events in any order.
+- `ordered` requires the first event of each check to arrive after the first event of every earlier check in the list. For example, the checks `a`, `b`, and `c` must first see events as `a`, then `b`, then `c`. Later events do not affect the order.
+
+A check whose minimum is 0, for example `count: 0`, does not take part in the order, because the check can pass without an event. When the first event of a check arrives too early, the check fails, and the results name the earlier checks that had not seen an event.
+
+radenv sees the events in the order that the events reach the listener. When several FreeRADIUS containers write to one listener, the order between events from different containers depends on timing.
+
+## Migrate a radenv 1 test
+
+`radenv-migrate` rewrites a test file in the radenv 1 format, with `triggers`, in this format:
+
+```
+radenv-migrate tests/old-test.yml -o tests-v2/
+radenv-migrate --in-place tests/*.yml
+```
+
+Without `-o` or `--in-place`, `radenv-migrate` prints the migrated file. `radenv-migrate` does not keep YAML comments, and prints a warning for a file that has comments. For a Jinja template, run `radenv-migrate` on a rendered copy, then make the same changes to the template by hand. `docs/design/v2.md` lists the conversion of each part of a radenv 1 test.
 
 # Development
 
 ## Add a rule
 
-Add a function to `radenv/rules/rules.py`, then add the function to `RULES_MAP` under one or more names. The function takes the parameters of the rule as keyword arguments, plus `logger` and `string` (the value of the trigger). The function returns true when the value satisfies the rule:
+Add a function to `radenv/checks/rules.py`, then add the function to `RULES` under one or more names. The function takes the parameters of the rule as keyword arguments, plus `logger`, and returns a `Rule`: a description for the results, and a test that returns true when a value satisfies the rule. radenv calls the function when radenv loads the test file, so raise `ValueError` for a parameter that the rule cannot use:
 
 ```
-def equals(value: str, logger: logging.Logger, string: str) -> bool:
-    return string == value
+def equals(expected: str, logger: logging.Logger) -> Rule:
+    return Rule(f"equals {expected}", lambda value: text(value) == expected)
 
-RULES_MAP.update({"equals": equals})
+RULES.update({"equals": equals})
 ```
 
 radenv reads the signature of the function to check the parameters of the rule in each test file.

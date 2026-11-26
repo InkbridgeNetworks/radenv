@@ -1,28 +1,31 @@
 timeout: 40
 state_order: sequence
 states:
-  state_1:
-    description: Basic access-request test
-    host:
-      radius-client:
-        actions:
-        - access_request:
-            target: freeradius
-            secret: testing123
-            username: testuser
-            password: testpass
-        # - execute_command:
-        #     command: echo testpass | radtest testuser testpass ${freeradius} 0 testing123
-        #       || true
-    verify:
-      timeout: 15
-      trigger_mode: unordered
-      triggers:
-      # The server reports 5, so this range fails.
-      - request_sent:
+- name: state_1
+  description: Basic access-request test
+  host:
+    radius-client:
+      actions:
+      - access_request:
+          target: freeradius
+          secret: testing123
+          username: testuser
+          password: testpass
+  verify:
+    timeout: 15
+    check_order: unordered
+    checks:
+    # The server reports 5, so this range fails.
+    - name: request_sent
+      qualifiers:
+        trigger: request_sent
+      conditions:
+        msg:
           range:
             minimum: 6
             maximum: 10
-      - request_complete:
-          pattern:
-            reg_pattern: (\w+) request complete
+    - name: request_complete
+      qualifiers:
+        trigger: request_complete
+      conditions:
+        msg: (\w+) request complete.*

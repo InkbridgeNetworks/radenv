@@ -56,7 +56,7 @@ def access_request(
     username: str,
     password: str,
     logger: logging.Logger,
-    report: Callable[[str, str], None] | None = None,
+    report: Callable[[dict], None] | None = None,
 ) -> None:
     """
     Send an Access-Request with radtest, from source to target.
@@ -73,7 +73,7 @@ def access_request(
         username (str): The User-Name of the request.
         password (str): The User-Password of the request.
         logger (logging.Logger): Logger for the test.
-        report (Callable | None): Adds a trigger to the triggers of the test.
+        report (Callable | None): Adds an event to the events of the test.
     """
     logger.debug(
         "Sending RADIUS access request from %s to %s for user %s",
@@ -94,7 +94,7 @@ def access_request(
 
 
 def report_reply(source: ValidContainer, command: str,
-                 report: Callable[[str, str], None],
+                 report: Callable[[dict], None],
                  logger: logging.Logger) -> None:
     """
     Run radtest, then report the type of the reply as access_request_reply.
@@ -107,7 +107,8 @@ def report_reply(source: ValidContainer, command: str,
         return
 
     match = REPLY.search(output or "")
-    report("access_request_reply", match.group(1) if match else "none")
+    report({"trigger": "access_request_reply",
+            "msg": match.group(1) if match else "none"})
 
 
 EVENTS_MAP.update(

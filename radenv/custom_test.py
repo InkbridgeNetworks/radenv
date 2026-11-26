@@ -31,7 +31,6 @@ from radenv import ExitCodes, logging_helper
 from radenv.crash_monitor import CrashMonitor
 from radenv.states.state import State
 from radenv.listener import Listener, SocketListener, FileListener
-from radenv.Validator import MissingRuleError
 
 
 def create_test_logger(name: str, env_name: str) -> logging.Logger:
@@ -529,15 +528,7 @@ class Test:
 
             await self.listener.catch_up()
             while not self.queue.empty():
-                trigger, value = self.queue.get_nowait()
-                try:
-                    state.validator.validate(trigger, value)
-                except MissingRuleError:
-                    self.logger.debug(
-                        "State %s has no rules for trigger %s",
-                        state.name,
-                        trigger,
-                    )
+                state.validator.validate(self.queue.get_nowait())
 
             # Get the results string and code from the validator
             result_str = state.validator.get_results_str(self.detail_level > 0)

@@ -1,21 +1,23 @@
 timeout: 40
 state_order: sequence
 states:
-  state_1:
-    description: Basic access-request test
-    host:
-      radius-client:
-        actions:
-        - access_request:
-            target: freeradius
-            secret: testing123
-            username: testuser
-            password: testpass
-    verify:
-      timeout: 15
-      trigger_mode: unordered
-      triggers:
-      # The server never backlogs a request here, so this never fires.
-      - request_backlog:
-          pattern:
-            reg_pattern: (\w+) request backlog
+- name: state_1
+  description: Basic access-request test
+  host:
+    radius-client:
+      actions:
+      - access_request:
+          target: freeradius
+          secret: testing123
+          username: testuser
+          password: testpass
+  verify:
+    timeout: 15
+    check_order: unordered
+    checks:
+    # The server never backlogs a request here, so this never fires.
+    - name: request_backlog
+      qualifiers:
+        trigger: request_backlog
+      conditions:
+        msg: (\w+) request backlog.*

@@ -30,11 +30,9 @@ import yaml
 from radenv.events.event_tools import get_events
 from radenv import logging_helper
 from radenv.crash_monitor import CrashMonitor
-from radenv.rules.rules_tools import (
-    generate_rules_map,
-)
 from radenv.states.state import State
-from radenv.Validator import TimeoutMode, TriggerMode
+from radenv.checks.check import Check
+from radenv.Validator import CheckOrder, TimeoutMode
 
 
 def generate_states(
@@ -44,7 +42,7 @@ def generate_states(
     test_logger: logging.Logger,
     seed: int | None = None,
     monitor: CrashMonitor | None = None,
-    report: Callable[[str, str], None] | None = None,
+    report: Callable[[dict], None] | None = None,
 ) -> tuple[float, list[State]]:
     """
     Generate a list of states for testing.
@@ -58,7 +56,7 @@ def generate_states(
         seed (int | None): Seed for randomizing test states.
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
         report (Callable | None): Passed to actions that take report.
-            Adds a trigger and value to the triggers of the test.
+            Adds an event to the events of the test.
 
     Returns:
         timeout (float): Timeout for the test.
@@ -84,10 +82,10 @@ def generate_states(
             state = State(
                 name=state_config.get("name", "Unnamed State"),
                 timeout_mode=state_config["timeout_mode"],
-                trigger_mode=state_config["trigger_mode"],
+                check_order=state_config["check_order"],
                 description=state_config.get("description", ""),
                 actions=state_config.get("actions", []),
-                rules_map=state_config.get("rules_map", {}),
+                checks=state_config.get("checks", []),
                 timeout=state_config.get("timeout", 15),
                 loop=loop,
                 logger=test_logger,
@@ -141,8 +139,9 @@ def check_action(name: str, func: callable, params: dict) -> None:
 
 
 TEST_KEYS = {"timeout", "environment_timeout", "state_order", "states"}
-STATE_KEYS = {"description", "host", "verify"}
-VERIFY_KEYS = {"timeout", "timeout_mode", "trigger_mode", "triggers"}
+STATE_KEYS = {"name", "description", "host", "verify"}
+VERIFY_KEYS = {"timeout", "timeout_mode", "check_order", "checks"}
+CHECK_KEYS = {"name", "qualifiers", "conditions", "count"}
 HOST_KEYS = {"actions"}
 
 
@@ -162,10 +161,38 @@ def check_keys(where: str, config: dict, known: set[str]) -> None:
         )
 
 
+def parse_checks(where: str, checks: object,
+                 logger: logging.Logger) -> list[Check]:
+    """
+    Compile the checks of a state.
+
+    Raises:
+        ValueError: If a check is malformed, naming the state and the check.
+    """
+    if not isinstance(checks, list):
+        raise ValueError(f"{where}: verify: checks must be a list")
+    compiled: list[Check] = []
+    for check in checks:
+        if not isinstance(check, dict) or not isinstance(check.get("name"), str):
+            raise ValueError(f"{where}: each check must be a map with a name")
+        name = check["name"]
+        here = f"{where}: check '{name}'"
+        if any(c.name == name for c in compiled):
+            raise ValueError(f"{where}: two checks are named '{name}'")
+        check_keys(here, check, CHECK_KEYS)
+        try:
+            compiled.append(Check(name, check.get("qualifiers"),
+                                  check.get("conditions"), check.get("count"),
+                                  logger))
+        except ValueError as e:
+            raise ValueError(f"{here}: {e}") from e
+    return compiled
+
+
 def parse_test_configs(
     config: Path | dict, test_name: str, logger: logging.Logger,
     monitor: CrashMonitor | None = None,
-    report: Callable[[str, str], None] | None = None,
+    report: Callable[[dict], None] | None = None,
 ) -> tuple[float, str, list[dict]]:
     """
     Parse the test configuration file.
@@ -175,7 +202,7 @@ def parse_test_configs(
         test_name (str): Name of the test.
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
         report (Callable | None): Passed to actions that take report.
-            Adds a trigger and value to the triggers of the test.
+            Adds an event to the events of the test.
 
     Returns:
         float: Timeout for the test.
@@ -191,7 +218,7 @@ def parse_test_configs(
               for the rules of the state (bound) or the whole run of the state
               (window).
             - actions (list[callable]): List of actions to perform in the state.
-            - rules_map (dict): Mapping of triggers to validation patterns.
+            - checks (list[Check]): The checks of the state.
 
     Raises:
         ValueError: If the configuration file is invalid.
@@ -219,7 +246,18 @@ def parse_test_configs(
     environment_timeout: float | None = raw_configs.get("environment_timeout")
     state_order: str = raw_configs.get("state_order", "sequence")
     configs = []
-    for state_name, state in raw_configs.get("states", {}).items():
+    states = raw_configs.get("states", [])
+    if not isinstance(states, list):
+        raise ValueError("test: states must be a list of states, each with a "
+                         "name.  radenv-migrate converts a radenv 1 test")
+    seen_states: set[str] = set()
+    for state in states:
+        if not isinstance(state, dict) or not isinstance(state.get("name"), str):
+            raise ValueError("test: each state must be a map with a name")
+        state_name = state["name"]
+        if state_name in seen_states:
+            raise ValueError(f"test: two states are named '{state_name}'")
+        seen_states.add(state_name)
         check_keys(f"state '{state_name}'", state, STATE_KEYS)
         check_keys(f"state '{state_name}': verify", state.get("verify", {}),
                    VERIFY_KEYS)
@@ -234,20 +272,13 @@ def parse_test_configs(
         state_config["timeout_mode"] = TimeoutMode(
             state.get("verify", {}).get("timeout_mode", TimeoutMode.BOUND.value)
         )
-        state_config["trigger_mode"] = TriggerMode(
-            state.get("verify", {}).get("trigger_mode",
-                                        TriggerMode.UNORDERED.value)
+        state_config["check_order"] = CheckOrder(
+            state.get("verify", {}).get("check_order",
+                                        CheckOrder.UNORDERED.value)
         )
-        if state_config["trigger_mode"] is TriggerMode.ORDERED:
-            names = [list(trigger)[0] for trigger in
-                     state.get("verify", {}).get("triggers", [])]
-            repeated = sorted({name for name in names if names.count(name) > 1})
-            if repeated:
-                raise ValueError(
-                    f"state '{state_name}': trigger_mode: ordered lists each "
-                    f"trigger once, and {', '.join(repeated)} appears more "
-                    "than once"
-                )
+        state_config["checks"] = parse_checks(
+            f"state '{state_name}'", state.get("verify", {}).get("checks", []),
+            logger)
 
         # Parse the actions
         actions = []
@@ -255,8 +286,10 @@ def parse_test_configs(
             for action in host_config.get("actions", []):
                 action_name = list(action.keys())[0]
                 if action_name not in known_actions:
-                    logger.warning("Unknown action: %s", action_name)
-                    continue
+                    raise ValueError(
+                        f"state '{state_name}': host '{host}': unknown action "
+                        f"'{action_name}', expected one of: "
+                        f"{', '.join(sorted(known_actions))}")
 
                 action_func = known_actions[action_name]
 
@@ -301,12 +334,7 @@ def parse_test_configs(
                 action_params = action.get(action_name) or {}
                 actions.append(build_action(action_func, action_params, host))
 
-        # Parse the rules map
-        # TODO: Handle ordered vs unordered triggers
-        rules_map = generate_rules_map(state=state, logger=logger)
-
         state_config["actions"] = actions
-        state_config["rules_map"] = rules_map
 
         configs.append(state_config)
     return timeout, environment_timeout, state_order, configs

@@ -4,3 +4,4 @@ pyyaml
 termcolor
 aiofiles
 watchfiles
+jsonpath-ng

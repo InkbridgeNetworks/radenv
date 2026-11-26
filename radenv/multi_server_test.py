@@ -92,13 +92,12 @@ async def cleanup_and_shutdown(task: asyncio.Task | None = None) -> None:
 
 
 def reporter(loop: asyncio.AbstractEventLoop,
-             queue: asyncio.Queue) -> Callable[[str, str], None]:
+             queue: asyncio.Queue) -> Callable[[dict], None]:
     """
-    Return a function that adds a trigger and value to queue.  Actions run
-    in executor threads, so the function hands the value to the loop.
+    Return a function that adds an event to queue.  Actions run in executor
+    threads, so the function hands the event to the loop.
     """
-    return lambda trigger, value: loop.call_soon_threadsafe(
-        queue.put_nowait, (trigger, value))
+    return lambda event: loop.call_soon_threadsafe(queue.put_nowait, event)
 
 
 def build_tests(

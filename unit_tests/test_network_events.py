@@ -69,10 +69,11 @@ class NetworkEventsTest(unittest.TestCase):
         """
         Build the action for an event on host "box", as a test file would.
         """
-        config = {"states": {"s": {
+        config = {"states": [{
+            "name": "s",
             "host": {"box": {"actions": [{event: {"network": "default"}}]}},
             "verify": {"timeout": 1, "timeout_mode": "window"},
-        }}}
+        }]}
         _, _, _, states = parse_test_configs(config, "t", self.logger)
         return states[0]["actions"][0]
 

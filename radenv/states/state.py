@@ -22,7 +22,8 @@ from collections.abc import Callable
 import logging
 
 from radenv import logging_helper
-from radenv.Validator import TimeoutMode, TriggerMode, Validator
+from radenv.checks.check import Check
+from radenv.Validator import CheckOrder, TimeoutMode, Validator
 
 
 class State:
@@ -39,11 +40,11 @@ class State:
         timeout_mode: TimeoutMode,
         description: str = "",
         actions: list[callable] | None = None,  # TODO: "actions" or "events"?
-        rules_map: dict | None = None,
+        checks: list[Check] | None = None,
         timeout: int = 15,
         loop: asyncio.AbstractEventLoop | None = None,
         logger: logging.Logger = logging_helper.get_logger(),
-        trigger_mode: TriggerMode = TriggerMode.UNORDERED,
+        check_order: CheckOrder = CheckOrder.UNORDERED,
     ) -> None:
         self.name = name
         self.description = description
@@ -65,11 +66,11 @@ class State:
         self.state_completed = loop.create_future()
 
         self.validator = Validator(
-            rules_map if rules_map is not None else {},
+            checks if checks is not None else [],
             timeout_mode,
             self.state_completed,
             self.logger,
-            trigger_mode,
+            check_order,
         )
 
         # When the state is marked as completed, cancel the timeout
