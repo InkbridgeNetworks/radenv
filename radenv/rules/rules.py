@@ -204,22 +204,6 @@ def within_range(
 RULES_MAP.update({"range": within_range, "within_range": within_range})
 
 
-def is_code_safe(_source: str, logger: logging.Logger) -> bool:
-    """
-    Check if the provided code block is safe to execute.
-
-    Args:
-        _source (str): The code block to check.
-        logger (logging.Logger): Logger for debug output.
-    Returns:
-        bool: True if the code is safe, False otherwise.
-    """
-    logger.warning(
-        "Code safety check is not implemented. Proceeding without checks."
-    )
-    return True
-
-
 def code(block: str, logger: logging.Logger, string: str | bytes) -> bool:
     """
     Execute a custom code block for validation.
@@ -235,10 +219,6 @@ def code(block: str, logger: logging.Logger, string: str | bytes) -> bool:
     logger.debug("Evaluating custom code block.")
     if isinstance(string, bytes):
         string = string.decode("utf-8", errors="ignore")
-
-    if not is_code_safe(block, logger):
-        logger.error("Unsafe code block detected. Execution aborted.")
-        return False
 
     logger.debug("Executing custom code block.")
 
