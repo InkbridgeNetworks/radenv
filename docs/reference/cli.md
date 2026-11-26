@@ -85,7 +85,7 @@ A container or background command fails in any of the cases below:
 
 A container that exits with code 0 is not a failure, because FreeRADIUS exits with code 0 when a load generator (`proto_load`) finishes.
 
-An unknown or malformed argument stops radenv before any test runs, with code 2 and a usage message. Code 2 then does not mean a timeout. Check stderr for the usage message.
+An unknown or malformed argument stops radenv before any test runs, with code 3 and a usage message on stderr.
 
 When `-t` names a directory, one invalid test file stops the whole run with exit code 3, before any container starts. See [Checks when radenv loads a test file](test-file.md#checks-when-radenv-loads-a-test-file).
 

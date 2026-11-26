@@ -91,6 +91,17 @@ async def cleanup_and_shutdown(task: asyncio.Task | None = None) -> None:
     logger.debug("Event loop stopped.")
 
 
+class ArgumentParser(argparse.ArgumentParser):
+    """
+    An argument parser that exits with GENERAL_EXCEPTION on a usage error.
+    argparse exits with 2, which radenv uses for a timeout.
+    """
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        self.exit(ExitCodes.GENERAL_EXCEPTION, f"{self.prog}: error: {message}\n")
+
+
 def reporter(loop: asyncio.AbstractEventLoop,
              queue: asyncio.Queue) -> Callable[[dict], None]:
     """
@@ -417,7 +428,7 @@ def parse_args(args=None, prog=__package__) -> argparse.Namespace:
     Returns:
         argparse.Namespace: Parsed command line arguments.
     """
-    parser = argparse.ArgumentParser(
+    parser = ArgumentParser(
         prog=prog,
         description="Run Docker client with specified compose file.",
     )
