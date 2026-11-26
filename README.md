@@ -223,7 +223,7 @@ The files in `tests/` are working examples. A test named `pass-*` passes on ever
 
 ## Actions
 
-radenv runs the actions of a state in the order of the file, on the container that `host` names.
+radenv runs the actions of a state in the order of the file, on the container that `host` names. When an action fails, radenv stops the test with exit code 3. The other tests of the run carry on.
 
 | Action | Parameters | What the action does |
 |--------|------------|-------------|

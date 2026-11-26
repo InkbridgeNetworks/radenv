@@ -264,6 +264,15 @@ class RunOutcomeTest(unittest.IsolatedAsyncioTestCase):
         self.monitor.failed.set_result("Container unit-freeradius-1 restarted")
         self.assertEqual(await self.run_test(), ExitCodes.VALIDATION_FAILURE)
 
+    async def test_failed_action_stops_only_this_test(self) -> None:
+        async def failing_action(_test: Test) -> int:
+            raise ValueError("Could not apply 100% packet loss")
+
+        self.test.timeout = 30
+        with mock.patch.object(Test, "_Test__run", failing_action):
+            self.assertEqual(await self.run_test(),
+                             ExitCodes.GENERAL_EXCEPTION)
+
 
 if __name__ == "__main__":
     unittest.main()

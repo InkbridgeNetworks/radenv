@@ -471,6 +471,13 @@ class Test:
             )
             return ExitCodes.TIMEOUT
 
+        # An action that fails stops this test only.  Raising would end the
+        # task group in run_tests(), which cancels the other tests.
+        if test_task.exception() is not None:
+            self.logger.error("Stopped test %s, a state failed: %s",
+                              self.name, test_task.exception())
+            return ExitCodes.GENERAL_EXCEPTION
+
         return test_task.result()
 
     async def __run(self) -> int:
