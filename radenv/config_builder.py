@@ -462,6 +462,22 @@ def interface() -> None:
         name, value = d.split("=", 1)
         defines[name] = value
 
+    # These options only affect --aux-file rendering.  Without --aux-file,
+    # radenv-config would ignore them, and render without them.
+    aux_only = {
+        "--vars-file": parsed_args.variables_path,
+        "--include-path": parsed_args.include_path,
+        "--output-path": parsed_args.output_path,
+        "--define": parsed_args.defines,
+        "--process-volumes": parsed_args.process_volumes,
+        "--volume-src": parsed_args.volume_src,
+    }
+    given = [flag for flag, value in aux_only.items() if value]
+    if given and not parsed_args.auxiliary:
+        print(f"Error: {', '.join(given)} only apply with --aux-file",
+              file=sys.stderr)
+        sys.exit(1)
+
     if parsed_args.auxiliary:
         try:
             render_template_only(
