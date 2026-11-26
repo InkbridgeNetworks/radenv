@@ -227,7 +227,7 @@ radenv runs the actions of a state in the order of the file, on the container th
 
 | Action | Parameters | What the action does |
 |--------|------------|-------------|
-| `access_request`, `radius_request` | `target`, `secret`, `username`, `password` | Runs `radtest` to send an Access-Request to the service that `target` names. |
+| `access_request`, `radius_request` | `target`, `secret`, `username`, `password` | Runs `radtest` to send an Access-Request to the service that `target` names. See [The reply to an Access-Request](#the-reply-to-an-access-request). |
 | `command`, `run_command`, `execute_command` | `command`, `detach` | Runs `command` with bash. In the command, `${service}` becomes the container name of the service. With `detach: true`, the command runs in the background, and radenv stops the test if the command exits with a code other than 0. |
 | `code` | `block` | Runs a block of Python on the machine that runs radenv. The block can use `logger` and `source` (the name of the container). |
 | `packet_loss` | `interface`, `loss` | Drops `loss` percent of the packets that the container sends on `interface`. radenv stops the test with exit code 3 when `tc` cannot apply the packet loss. |
@@ -235,6 +235,19 @@ radenv runs the actions of a state in the order of the file, on the container th
 | `reconnect`, `network_reconnect` | `network` | Reconnects the container to the network, with the aliases and the address that the container had before `disconnect`. |
 
 Send a request to a container before a `packet_loss` action on the container. In the sample environments, a client that had not reached the container before the packet loss started never reached the container.
+
+## The reply to an Access-Request
+
+`radtest` runs in the background, so the state carries on while `radtest` waits for the reply. When `radtest` finishes, radenv adds the trigger `access_request_reply` to the state, with the type of the reply, for example `Access-Accept`. The value is `none` when no reply arrived before `radtest` gave up. Check the reply with the rules of any other trigger:
+
+```
+triggers:
+- access_request_reply:
+    pattern:
+      reg_pattern: Access-Accept$
+```
+
+A state that has no rule for `access_request_reply` ignores the trigger.
 
 ## Rules
 

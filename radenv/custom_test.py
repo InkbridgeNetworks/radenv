@@ -115,6 +115,7 @@ class Test:
         log_dir: Path = Path("logs"),
         monitor: CrashMonitor | None = None,
         setup_timeout: float = 300.0,
+        queue: asyncio.Queue | None = None,
     ) -> None:
         self.name = name
         self.states = states
@@ -126,7 +127,7 @@ class Test:
         self.force_build = force_build
         self.log_dir = log_dir
         self.setup_timeout = setup_timeout
-        self.queue: asyncio.Queue = asyncio.Queue()
+        self.queue: asyncio.Queue = queue or asyncio.Queue()
         self.listener_task: asyncio.Task = None
         if project_name is None:
             project_name = self.name
