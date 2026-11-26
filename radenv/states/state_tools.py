@@ -20,6 +20,7 @@ Tools to generate states for testing.
 """
 
 import asyncio
+from collections.abc import Callable
 import inspect
 import logging
 import random
@@ -43,6 +44,7 @@ def generate_states(
     test_logger: logging.Logger,
     seed: int | None = None,
     monitor: CrashMonitor | None = None,
+    report: Callable[[str, str], None] | None = None,
 ) -> tuple[float, list[State]]:
     """
     Generate a list of states for testing.
@@ -55,6 +57,8 @@ def generate_states(
         test_logger (logging.Logger): Logger for the test.
         seed (int | None): Seed for randomizing test states.
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
+        report (Callable | None): Passed to actions that take report.
+            Adds a trigger and value to the triggers of the test.
 
     Returns:
         timeout (float): Timeout for the test.
@@ -68,7 +72,7 @@ def generate_states(
     try:
         timeout, environment_timeout, state_order, state_configs = parse_test_configs(
             config, test_name, logger=test_logger,
-            monitor=monitor,
+            monitor=monitor, report=report,
         )
     except ValueError as e:
         # TODO: Log the error to the correct logger
@@ -119,7 +123,7 @@ def check_action(name: str, func: callable, params: dict) -> None:
         ValueError: If a parameter is unexpected or missing.
     """
     signature = inspect.signature(func)
-    injected = ("source", "test_name", "monitor", "logger")
+    injected = ("source", "test_name", "monitor", "report", "logger")
     unexpected = [p for p in params if p not in signature.parameters]
     if unexpected:
         expected = [p for p in signature.parameters if p not in injected]
@@ -161,6 +165,7 @@ def check_keys(where: str, config: dict, known: set[str]) -> None:
 def parse_test_configs(
     config: Path | dict, test_name: str, logger: logging.Logger,
     monitor: CrashMonitor | None = None,
+    report: Callable[[str, str], None] | None = None,
 ) -> tuple[float, str, list[dict]]:
     """
     Parse the test configuration file.
@@ -169,6 +174,8 @@ def parse_test_configs(
         config (Path | dict): Path to the configuration file or a dictionary containing the config.
         test_name (str): Name of the test.
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
+        report (Callable | None): Passed to actions that take report.
+            Adds a trigger and value to the triggers of the test.
 
     Returns:
         float: Timeout for the test.
@@ -277,6 +284,10 @@ def parse_test_configs(
                     # if the function takes a monitor parameter, add it
                     if "monitor" in accepted:
                         params["monitor"] = monitor
+
+                    # if the function reports triggers of its own, add report
+                    if "report" in accepted:
+                        params["report"] = report
 
                     check_action(action_name, func, params)
 

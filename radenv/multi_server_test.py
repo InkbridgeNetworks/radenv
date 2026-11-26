@@ -21,6 +21,7 @@ It uses Docker Compose to set up the environment and runs tests against it.
 """
 
 import asyncio
+from collections.abc import Callable
 import argparse
 import os
 import signal
@@ -90,6 +91,16 @@ async def cleanup_and_shutdown(task: asyncio.Task | None = None) -> None:
     logger.debug("Event loop stopped.")
 
 
+def reporter(loop: asyncio.AbstractEventLoop,
+             queue: asyncio.Queue) -> Callable[[str, str], None]:
+    """
+    Return a function that adds a trigger and value to queue.  Actions run
+    in executor threads, so the function hands the value to the loop.
+    """
+    return lambda trigger, value: loop.call_soon_threadsafe(
+        queue.put_nowait, (trigger, value))
+
+
 def build_tests(
     loop: asyncio.AbstractEventLoop,
     config: Path | dict,
@@ -144,9 +155,11 @@ def build_tests(
 
             try:
                 monitor = CrashMonitor(test_name, loop, test_logger, log_dir)
+                queue: asyncio.Queue = asyncio.Queue()
                 timeout, environment_timeout, states = generate_states(
                     loop, test_file, test_name, test_logger, seed=seed,
                     monitor=monitor,
+                    report=reporter(loop, queue),
                 )
                 tests.append(
                     Test(
@@ -162,6 +175,7 @@ def build_tests(
                         project_name=project_name,
                         log_dir=log_dir,
                         monitor=monitor,
+                        queue=queue,
                         setup_timeout=(environment_timeout
                                    if environment_timeout is not None
                                    else setup_timeout),
@@ -196,9 +210,11 @@ def build_tests(
                     )
 
             monitor = CrashMonitor(test_name, loop, test_logger, log_dir)
+            queue: asyncio.Queue = asyncio.Queue()
             timeout, environment_timeout, states = generate_states(
                 loop, config, test_name, test_logger, seed=seed,
                 monitor=monitor,
+                report=reporter(loop, queue),
             )
             tests.append(
                 Test(
@@ -214,6 +230,7 @@ def build_tests(
                     project_name=project_name,
                     log_dir=log_dir,
                     monitor=monitor,
+                    queue=queue,
                     setup_timeout=(environment_timeout
                                    if environment_timeout is not None
                                    else setup_timeout),

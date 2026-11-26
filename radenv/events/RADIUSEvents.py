@@ -17,9 +17,14 @@ SUCH DAMAGE."""
 
 """Module for RADIUS-related events in a multi-server CI environment."""
 
+from collections.abc import Callable
 import logging
+import re
+import threading
 from typing import Union
+
 from python_on_whales import Container, docker
+from python_on_whales.exceptions import DockerException
 
 
 ValidContainer = Union[Container, str]
@@ -41,6 +46,9 @@ def address(source: ValidContainer, target: ValidContainer) -> str:
     return str(target)
 
 
+REPLY = re.compile(r"^Received (\S+)", re.MULTILINE)
+
+
 def access_request(
     source: ValidContainer,
     target: ValidContainer,
@@ -48,16 +56,24 @@ def access_request(
     username: str,
     password: str,
     logger: logging.Logger,
+    report: Callable[[str, str], None] | None = None,
 ) -> None:
     """
-    Simulate a RADIUS access request.
+    Send an Access-Request with radtest, from source to target.
+
+    radtest runs in the background, so the state carries on while radtest
+    waits for the reply.  The action then reports the trigger
+    access_request_reply, with the type of the reply (for example
+    Access-Accept), or "none" when no reply arrived.
 
     Args:
-        container (ValidContainer): The container to execute the command in.
-        command (str): The command to execute.
-
-    Raises:
-        python_on_whales.exceptions.NoSuchContainer: If the container does not exist.
+        source (ValidContainer): The container that runs radtest.
+        target (ValidContainer): The container that receives the request.
+        secret (str): The shared secret.
+        username (str): The User-Name of the request.
+        password (str): The User-Password of the request.
+        logger (logging.Logger): Logger for the test.
+        report (Callable | None): Adds a trigger to the triggers of the test.
     """
     logger.debug(
         "Sending RADIUS access request from %s to %s for user %s",
@@ -68,7 +84,30 @@ def access_request(
     command = (f"echo {password} | radtest {username} {password} "
                f"{address(source, target)} 0 {secret} || true")
 
-    docker.execute(source, ["bash", "-c", command], detach=True)
+    if report is None:
+        docker.execute(source, ["bash", "-c", command], detach=True)
+        return
+
+    threading.Thread(target=report_reply,
+                     args=(source, command, report, logger),
+                     daemon=True).start()
+
+
+def report_reply(source: ValidContainer, command: str,
+                 report: Callable[[str, str], None],
+                 logger: logging.Logger) -> None:
+    """
+    Run radtest, then report the type of the reply as access_request_reply.
+    """
+    try:
+        output = docker.execute(source, ["bash", "-c", command])
+    except DockerException as e:
+        # Cleanup stops the container while radtest still waits.
+        logger.debug("radtest in %s did not finish: %s", source, e)
+        return
+
+    match = REPLY.search(output or "")
+    report("access_request_reply", match.group(1) if match else "none")
 
 
 EVENTS_MAP.update(
