@@ -43,10 +43,18 @@ def with_source(message: str, source: str, logger: logging.Logger) -> None:
     calls.append({"message": message, "source": source})
 
 
-EVENTS = {"local_names": local_names, "with_source": with_source}
+def reporting(message: str, report) -> None:
+    """
+    An event that reports one event of its own.
+    """
+    report({"trigger": "done", "msg": message})
 
 
-def build(event: str, params: dict) -> list:
+EVENTS = {"local_names": local_names, "with_source": with_source,
+          "reporting": reporting}
+
+
+def build(event: str, params: dict, report=None) -> list:
     """
     Build the actions of a test file with one state, whose host "box" runs
     one event.
@@ -58,7 +66,7 @@ def build(event: str, params: dict) -> list:
     }]}
     with mock.patch.object(state_tools, "get_events", return_value=EVENTS):
         _, _, _, states = state_tools.parse_test_configs(
-            config, "t", logging.getLogger("unit"))
+            config, "t", logging.getLogger("unit"), report=report)
     return states[0]["actions"]
 
 
@@ -94,6 +102,14 @@ class ActionTest(unittest.TestCase):
                             r"argument: 'message'"):
             build("with_source", None)
 
+
+    def test_reported_event_is_tagged(self) -> None:
+        reported = []
+        build("reporting", {"message": "hi"}, report=reported.append)[0]()
+        self.assertEqual(reported, [{
+            "trigger": "done", "msg": "hi",
+            "event_source": {"action": "reporting", "service": "box",
+                             "container": "t-box-1"}}])
 
 if __name__ == "__main__":
     unittest.main()

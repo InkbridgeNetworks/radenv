@@ -318,9 +318,14 @@ def parse_test_configs(
                     if "monitor" in accepted:
                         params["monitor"] = monitor
 
-                    # if the function reports triggers of its own, add report
-                    if "report" in accepted:
-                        params["report"] = report
+                    # if the function reports events of its own, add report,
+                    # which tags each event with the action and the host
+                    if "report" in accepted and report is not None:
+                        source = {"action": action_name, "service": host,
+                                  "container": f"{test_name}-{host}-1"}
+                        params["report"] = lambda event, source=source: report(
+                            {**event, "event_source": {
+                                **source, **event.get("event_source", {})}})
 
                     check_action(action_name, func, params)
 

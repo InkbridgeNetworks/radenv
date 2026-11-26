@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from radenv.listener import SocketListener
+from radenv.listener import SocketListener, queue_event
 
 
 class SocketListenerTest(unittest.IsolatedAsyncioTestCase):
@@ -50,6 +50,31 @@ class SocketListenerTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(OSError, r"bytes\): .*--listener-dir"):
             ready.result()
 
+
+
+class QueueEventTest(unittest.TestCase):
+    """
+    queue_event() tags events with the source of the listener, without
+    replacing a key that the writer set.
+    """
+
+    def queued(self, line: str, source: dict | None) -> dict:
+        queue: asyncio.Queue = asyncio.Queue()
+        queue_event(line, queue, logging.getLogger("unit"), source)
+        return queue.get_nowait()
+
+    def test_without_source(self) -> None:
+        self.assertNotIn("event_source", self.queued("t x", None))
+
+    def test_source_is_added(self) -> None:
+        self.assertEqual(self.queued("t x", {"service": "homeserver1"})["event_source"],
+                         {"service": "homeserver1"})
+
+    def test_writer_keys_are_kept(self) -> None:
+        event = self.queued('{"trigger": "t", "event_source": {"service": "own", "zone": 2}}',
+                            {"service": "homeserver1", "container": "c-1"})
+        self.assertEqual(event["event_source"],
+                         {"service": "own", "container": "c-1", "zone": 2})
 
 if __name__ == "__main__":
     unittest.main()

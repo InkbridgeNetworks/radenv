@@ -31,10 +31,11 @@ from radenv.event import parse_line
 
 
 def queue_event(line: str | bytes, queue: asyncio.Queue,
-                logger: logging.Logger) -> None:
+                logger: logging.Logger, source: dict | None = None) -> None:
     """
     Parse one line into an event, and put the event on the queue.  Log and
-    drop a line that is not an event.
+    drop a line that is not an event.  With source, add the keys of source
+    to "event_source", without replacing a key that the writer set.
     """
     event = parse_line(line)
     if event is None:
@@ -43,6 +44,9 @@ def queue_event(line: str | bytes, queue: asyncio.Queue,
             "or \"<trigger> <value>\"", line,
         )
         return
+    if source:
+        written = event.get("event_source")
+        event["event_source"] = {**source, **(written if isinstance(written, dict) else {})}
     queue.put_nowait(event)
 
 
@@ -73,11 +77,14 @@ class Listener(ABC):
         msg_queue: asyncio.Queue,
         ready_future: asyncio.Future,
         logger: logging.Logger = logging_helper.get_logger(),
+        source: dict | None = None,
     ) -> None:
         self.listener_dest = listener_dest
         self.msg_queue = msg_queue
         self.ready_future = ready_future
         self.logger = logger
+        # The service and container that write to this listener, if one does.
+        self.source = source
         super().__init__()
 
     @abstractmethod
@@ -154,7 +161,7 @@ class SocketListener(Listener):
             while True:
                 data = await reader.readuntil(b"\n")
                 self.logger.debug("Received message: %s", data.rstrip(b"\n"))
-                queue_event(data, self.msg_queue, self.logger)
+                queue_event(data, self.msg_queue, self.logger, self.source)
         except asyncio.IncompleteReadError:
             self.logger.debug("Client disconnected.")
         finally:
@@ -267,7 +274,7 @@ class FileListener(Listener):
             message (str): The incoming message.
         """
         self.logger.debug("Processing message: %s", message)
-        queue_event(message, self.msg_queue, self.logger)
+        queue_event(message, self.msg_queue, self.logger, self.source)
 
     async def start(self) -> None:
         """
