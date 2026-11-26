@@ -21,6 +21,7 @@ import logging
 from typing import Union
 
 from python_on_whales import Container, docker
+from python_on_whales.exceptions import DockerException
 from python_on_whales.utils import run
 
 ValidContainer = Union[Container, str]
@@ -111,39 +112,30 @@ def packet_loss(
     source: ValidContainer, interface: str, loss: float, logger: logging.Logger
 ) -> None:
     """
-    Simulate packet loss on specified containers.
+    Drop a percentage of the packets that the host container sends on an
+    interface.
 
     Args:
-        targets (list[ValidContainer]): List of valid containers to apply packet loss.
-        interface (str): The network interface to apply packet loss on.
-        loss (float): Percentage of packet loss to simulate.
+        source (ValidContainer): The host container.
+        interface (str): The network interface, for example "eth0".
+        loss (float): The percentage of packets to drop.
+        logger (logging.Logger): Logger for the test.
+
+    Raises:
+        ValueError: If tc cannot apply the packet loss.
     """
-    docker.execute(
-        source,
-        [
-            "bash",
-            "-c",
-            f"tc qdisc replace dev {interface} root netem loss {loss}%",
-        ],
-        detach=True,
-    )
+    command = ["tc", "qdisc", "replace", "dev", interface, "root", "netem",
+               "loss", f"{loss}%"]
+    try:
+        docker.execute(source, command)
+    except DockerException as e:
+        reason = (e.stderr or e.stdout or "").strip() or f"exit code {e.return_code}"
+        raise ValueError(
+            f"Could not apply {loss}% packet loss on {source} ({interface}): "
+            f"{reason}"
+        ) from e
 
-    # Verify that the packet loss is applied
-    result = docker.execute(
-        source,
-        ["tc", "qdisc", "show", "dev", interface],
-        detach=False,
-    )
-
-    if f"loss {loss}%" not in result:
-        logger.error(
-            f"Failed to verify packet loss on {source} ({interface})."
-        )
-        logger.debug(f"tc output:\n{result}")
-        return
-
-    logger.debug(f"Applied {loss}% packet loss on {source} ({interface})")
-    return
+    logger.info("Applied %s%% packet loss on %s (%s)", loss, source, interface)
 
 
 EVENTS_MAP.update({"packet_loss": packet_loss})
