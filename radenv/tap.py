@@ -27,6 +27,14 @@ from radenv.checks.check import Check
 INDENT = "    "
 
 
+def escape(name: str) -> str:
+    """
+    Escape a name for a TAP description: TAP 14 reads an unescaped # as the
+    start of a directive.
+    """
+    return name.replace("\\", "\\\\").replace("#", "\\#")
+
+
 def diagnostics(data: dict, indent: str) -> list[str]:
     """
     Return a TAP YAML diagnostic block, indented below a test point.
@@ -42,7 +50,7 @@ def check_point(number: int, check: Check, indent: str) -> list[str]:
     Return the test point of one check.
     """
     if check.passed:
-        return [f"{indent}ok {number} - {check.name}"]
+        return [f"{indent}ok {number} - {escape(check.name)}"]
 
     count = {"minimum": check.minimum, "received": check.count}
     if check.maximum is not None:
@@ -57,28 +65,27 @@ def check_point(number: int, check: Check, indent: str) -> list[str]:
         data["failures"] = [{"reason": f.reason, "received": f.received}
                             if f.received else {"reason": f.reason}
                             for f in check.failures]
-    return [f"{indent}not ok {number} - {check.name}"] + diagnostics(data, indent)
+    return [f"{indent}not ok {number} - {escape(check.name)}"] + diagnostics(data, indent)
 
 
 def state_subtest(number: int, name: str, checks: list[Check] | None,
                   reason: str | None, indent: str = "") -> list[str]:
     """
     Return the subtest of one state.  checks is None for a state that did
-    not end, and reason says why the state did not end.
+    not end, which has no results to report: the state is a single failed
+    test point, and reason says why the state did not end.
     """
-    inner = indent + INDENT
-    lines = [f"{indent}# Subtest: {name}"]
     if checks is None:
-        lines += [f"{inner}1..0 # SKIP the state did not end"]
-        lines += [f"{indent}not ok {number} - {name}"]
-        return lines + diagnostics({"message": reason or "the state did not end"},
-                                   indent)
+        return [f"{indent}not ok {number} - {escape(name)}"] + diagnostics(
+            {"message": reason or "the state did not end"}, indent)
 
+    inner = indent + INDENT
+    lines = [f"{indent}# Subtest: {escape(name)}"]
     lines.append(f"{inner}1..{len(checks)}")
     for index, check in enumerate(checks, start=1):
         lines += check_point(index, check, inner)
     passed = all(check.passed for check in checks)
-    lines.append(f"{indent}{'ok' if passed else 'not ok'} {number} - {name}")
+    lines.append(f"{indent}{'ok' if passed else 'not ok'} {number} - {escape(name)}")
     return lines
 
 
@@ -110,7 +117,7 @@ def run_document(tests: list[tuple[str, list[str], bool]]) -> str:
     """
     lines = [f"1..{len(tests)}"]
     for number, (name, body, passed) in enumerate(tests, start=1):
-        lines.append(f"# Subtest: {name}")
+        lines.append(f"# Subtest: {escape(name)}")
         lines += body
-        lines.append(f"{'ok' if passed else 'not ok'} {number} - {name}")
+        lines.append(f"{'ok' if passed else 'not ok'} {number} - {escape(name)}")
     return document(lines)

@@ -125,7 +125,7 @@ python3 -m radenv.multi_server_test -v --use-files --listener-dir "$PWD/listener
 
 | Argument | Effect |
 |----------|--------|
-| `-v` | Lists the checks that passed, as well as the checks that failed. |
+| `-v` | Lists the events of each check below the check. |
 | `--use-files` | Reads the events from a file in the listener directory, instead of from a unix socket. |
 | `--listener-dir "$PWD/listener"` | Puts the listener file in `listener/`, beside `data/`. |
 | `--compose environments/use-files.yml` | Runs the test against the sample environment. |
@@ -139,18 +139,13 @@ radenv builds the image of `radius-client`, starts the containers, and waits unt
 
 ## Step 6: Read the results
 
-radenv prints the result of each state when the state ends. The result of `state_1` looks like the text below, where `<n>` is the number of `request_sent` events that arrived:
+radenv prints how each state ended, then the result of each check of the state. With `-v`, radenv also lists the events of each check. The output of `state_1` looks like the text below, where `<n>` is the number of `request_sent` events that arrived:
 
 ```
- Test.pass-builtin-rules-use-files.use-files
------------------------------
-Validation Results (Detailed)
------------------------------
-request_sent: passed, <n> events
------------------------------
-Passed: 1 / 1 (Failures: 0)
------------------------------
-(State: state_1)
+State state_1 ended after 15.0 seconds, at its timeout
+pass-builtin-rules-use-files, state state_1: 1 of 1 check passed
+    request_sent: passed, <n> events
+        event: {"trigger": "request_sent", "msg": "sql request sent: 5", "event_source": {"service": "freeradius", "container": "pass-builtin-rules-use-files-freeradius-1"}}
 ```
 
 The name `pass-builtin-rules-use-files` is the name of the test: the name of the test file, then the name of the environment file.
@@ -194,16 +189,13 @@ python3 -m radenv.multi_server_test -v --use-files --listener-dir "$PWD/listener
 Because FreeRADIUS reports `sql request sent: 5`, the check `request_sent` fails. When one `request_sent` event arrives, the result of the state looks like the text below:
 
 ```
------------------------------
-Validation Results (Detailed)
------------------------------
-request_sent: failed
-    msg: range 6 to 10
-        received: sql request sent: 5
-request_complete: passed, 1 event
------------------------------
-Passed: 1 / 2 (Failures: 1)
------------------------------
+fail-out-of-range-use-files, state state_1: 1 of 2 checks passed
+    request_sent: failed, 1 event
+        msg: range 6 to 10
+            received: sql request sent: 5
+        event: {"trigger": "request_sent", "msg": "sql request sent: 5", "event_source": {"service": "freeradius", "container": "fail-out-of-range-use-files-freeradius-1"}}
+    request_complete: passed, 1 event
+        event: {"trigger": "request_complete", "msg": "sql request complete.", "event_source": {"service": "freeradius", "container": "fail-out-of-range-use-files-freeradius-1"}}
 ```
 
 The failed check names the path, the rule, and the value that the event held. `logs/fail-out-of-range-use-files.tap` carries the same facts in a YAML block below the failed test point:

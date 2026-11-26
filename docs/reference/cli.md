@@ -39,7 +39,7 @@ radenv runs every test file against every environment file, and runs all of the 
 | `--filter` | none | Show only the log lines of the named tests. Takes a comma-separated list of test names, for example `pass-code-rule-use-files`. |
 | `-o`, `--output` | `multi_server_test.log` | The file for the test results. |
 | `-s`, `--seed` | random | The seed for shuffling the states of a test with `state_order: random`. `--seed 0` also picks a random seed. |
-| `-v`, `--verbose` | off | Also list the checks that passed in the results. |
+| `-v`, `--verbose` | off | List the events of each check in the results. Give `-v` twice to also list every event of each state, including events that no check selected. |
 | `-x`, `--debug` | off | Log debug output to stderr. |
 
 The relative defaults are relative to the current directory.

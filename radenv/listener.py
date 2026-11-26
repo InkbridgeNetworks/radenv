@@ -130,7 +130,7 @@ class Listener(ABC):
                     e,
                 )
                 return False
-        self.logger.info(
+        self.logger.debug(
             "Listener: Logging destination %s does not exist, nothing to remove",
             self.listener_dest,
         )

@@ -118,6 +118,7 @@ class Check:
         self.minimum, self.maximum = parse_count(count)
 
         self.count = 0
+        self.events: list[dict] = []
         self.failures: list[Failure] = []
         # The arrival number of the first selected event, for check_order.
         self.first_event: int | None = None
@@ -133,6 +134,7 @@ class Check:
         Count a selected event, and record each condition that it fails.
         """
         self.count += 1
+        self.events.append(event)
         if self.first_event is None:
             self.first_event = arrival
         for path in self.conditions:

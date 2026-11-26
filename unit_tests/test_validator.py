@@ -68,21 +68,21 @@ class ValidatorTest(unittest.TestCase):
         validator = self.validator(check("a"), check("b"))
         self.feed(validator, "a", "b", "c")
         self.assertFalse(validator.has_failures())
-        self.assertIn("Passed: 2 / 2 (Failures: 0)",
-                      plain(validator.get_results_str()))
+        self.assertIn("t, state s: 2 of 2 checks passed",
+                      plain(validator.get_results_str("t, state s")))
 
     def test_missing_event(self) -> None:
         validator = self.validator(check("a"), check("b", count={"minimum": 2}))
         self.feed(validator, "a", "b")
         self.assertTrue(validator.has_failures())
-        results = plain(validator.get_results_str())
+        results = plain(validator.get_results_str("t, state s"))
         self.assertIn("b: failed", results)
         self.assertIn("expected at least 2 events, received 1", results)
 
     def test_condition_failure_shows_received_value(self) -> None:
         validator = self.validator(check("a", conditions={"msg": "y"}))
         self.feed(validator, "a")
-        results = plain(validator.get_results_str())
+        results = plain(validator.get_results_str("t, state s"))
         self.assertIn("msg: pattern y", results)
         self.assertIn("received: x", results)
 
@@ -91,7 +91,20 @@ class ValidatorTest(unittest.TestCase):
         self.assertFalse(validator.has_failures())
         self.feed(validator, "a")
         self.assertIn("expected at most 0 events",
-                      plain(validator.get_results_str()))
+                      plain(validator.get_results_str("t, state s")))
+
+    def test_levels(self) -> None:
+        validator = self.validator(check("a"))
+        self.feed(validator, "a", "z")
+        quiet = plain(validator.get_results_str("t"))
+        self.assertIn("a: passed, 1 event", quiet)
+        self.assertNotIn("event: ", quiet)
+        events = plain(validator.get_results_str("t", 1))
+        self.assertIn('event: {"trigger": "a", "msg": "x"}', events)
+        self.assertNotIn("every event of the state", events)
+        every = plain(validator.get_results_str("t", 2))
+        self.assertIn("every event of the state (2):", every)
+        self.assertIn('{"trigger": "z", "msg": "x"}', every)
 
     def test_bound_settles(self) -> None:
         validator = self.validator(check("a"), check("b", count=0),
@@ -115,7 +128,7 @@ class ValidatorTest(unittest.TestCase):
                                    order=CheckOrder.ORDERED)
         self.feed(validator, "a", "c", "b")
         self.assertIn("first event arrived before the first event of b",
-                      plain(validator.get_results_str()))
+                      plain(validator.get_results_str("t, state s")))
 
     def test_check_that_may_see_no_event_is_outside_the_order(self) -> None:
         validator = self.validator(check("a"), check("n", count={"maximum": 5}),

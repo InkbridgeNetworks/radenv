@@ -69,9 +69,13 @@ class TapTest(unittest.TestCase):
     def test_state_that_did_not_end(self) -> None:
         body = tap.test_body([("send", [check("sent", 1)]), ("wait", None)],
                              "the test timed out after 40 seconds")
-        self.assertIn("    1..0 # SKIP the state did not end", body)
+        self.assertNotIn("# Subtest: wait", body)
         self.assertIn("not ok 2 - wait", body)
         self.assertIn("  message: the test timed out after 40 seconds", body)
+
+    def test_names_are_escaped(self) -> None:
+        self.assertEqual(tap.check_point(1, check("a#b\\c", 1), ""),
+                         ["ok 1 - a\\#b\\\\c"])
 
     def test_run_document(self) -> None:
         text = tap.run_document([
