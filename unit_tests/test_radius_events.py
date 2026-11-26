@@ -80,15 +80,15 @@ class ReportReplyTest(unittest.TestCase):
         patcher = mock.patch.object(RADIUSEvents, "docker")
         self.docker = patcher.start()
         self.addCleanup(patcher.stop)
-        self.reports: list[tuple[str, str]] = []
+        self.reports: list[dict] = []
 
-    def reply(self, output: str) -> list[tuple[str, str]]:
+    def reply(self, output: str) -> list[dict]:
         """
         Run report_reply on radtest output, and return what it reported.
         """
         self.docker.execute.return_value = output
-        RADIUSEvents.report_reply("t-client-1", "radtest", lambda t, v:
-                                  self.reports.append((t, v)),
+        RADIUSEvents.report_reply("t-client-1", "radtest",
+                                  self.reports.append,
                                   logging.getLogger("unit"))
         return self.reports
 
@@ -98,17 +98,17 @@ class ReportReplyTest(unittest.TestCase):
                   "Received Access-Accept Id 87 from 172.20.0.4:1812 to "
                   "172.20.0.2:52912 length 20\n")
         self.assertEqual(self.reply(output),
-                         [("access_request_reply", "Access-Accept")])
+                         [{"trigger": "access_request_reply", "msg": "Access-Accept"}])
 
     def test_no_reply(self) -> None:
         output = ("Sent Access-Request Id 87 from 0.0.0.0:52912 to "
                   "172.20.0.4:1812 length 77\n"
                   "(0) No reply from server for ID 87 socket 3\n")
-        self.assertEqual(self.reply(output), [("access_request_reply", "none")])
+        self.assertEqual(self.reply(output), [{"trigger": "access_request_reply", "msg": "none"}])
 
     def test_container_stopped(self) -> None:
         self.docker.execute.side_effect = DockerException(["docker"], 1)
         RADIUSEvents.report_reply("t-client-1", "radtest",
-                                  lambda t, v: self.reports.append((t, v)),
+                                  self.reports.append,
                                   logging.getLogger("unit"))
         self.assertEqual(self.reports, [])

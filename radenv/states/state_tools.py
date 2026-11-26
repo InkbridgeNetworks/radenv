@@ -44,7 +44,7 @@ def generate_states(
     test_logger: logging.Logger,
     seed: int | None = None,
     monitor: CrashMonitor | None = None,
-    report: Callable[[str, str], None] | None = None,
+    report: Callable[[dict], None] | None = None,
 ) -> tuple[float, list[State]]:
     """
     Generate a list of states for testing.
@@ -58,7 +58,7 @@ def generate_states(
         seed (int | None): Seed for randomizing test states.
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
         report (Callable | None): Passed to actions that take report.
-            Adds a trigger and value to the triggers of the test.
+            Adds an event to the events of the test.
 
     Returns:
         timeout (float): Timeout for the test.
@@ -165,7 +165,7 @@ def check_keys(where: str, config: dict, known: set[str]) -> None:
 def parse_test_configs(
     config: Path | dict, test_name: str, logger: logging.Logger,
     monitor: CrashMonitor | None = None,
-    report: Callable[[str, str], None] | None = None,
+    report: Callable[[dict], None] | None = None,
 ) -> tuple[float, str, list[dict]]:
     """
     Parse the test configuration file.
@@ -175,7 +175,7 @@ def parse_test_configs(
         test_name (str): Name of the test.
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
         report (Callable | None): Passed to actions that take report.
-            Adds a trigger and value to the triggers of the test.
+            Adds an event to the events of the test.
 
     Returns:
         float: Timeout for the test.

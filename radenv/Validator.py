@@ -28,6 +28,7 @@ from termcolor import colored
 
 from radenv.rules.rules import SingleRuleFailure
 from radenv import logging_helper
+from radenv.event import text
 
 
 class MissingRuleError(Exception):
@@ -345,13 +346,14 @@ class Validator:
         while not self.__state_completed.done():
             try:
                 msg = await asyncio.wait_for(msg_queue.get(), timeout=None)
+                trigger, value = msg["trigger"], text(msg.get("msg", ""))
                 self.__logger.debug(
                     "Validating message with trigger: %s and value: %s",
-                    msg[0],
-                    msg[1],
+                    trigger,
+                    value,
                 )
                 try:
-                    result = self.validate(msg[0], msg[1])
+                    result = self.validate(trigger, value)
 
                     self.__logger.debug(
                         "Message validation result: %s",

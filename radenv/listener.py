@@ -27,6 +27,23 @@ import aiofiles
 from watchfiles import awatch, Change
 
 from radenv import logging_helper
+from radenv.event import parse_line
+
+
+def queue_event(line: str | bytes, queue: asyncio.Queue,
+                logger: logging.Logger) -> None:
+    """
+    Parse one line into an event, and put the event on the queue.  Log and
+    drop a line that is not an event.
+    """
+    event = parse_line(line)
+    if event is None:
+        logger.warning(
+            "Dropping line %r, expected a JSON object with a \"trigger\", "
+            "or \"<trigger> <value>\"", line,
+        )
+        return
+    queue.put_nowait(event)
 
 
 class ListenerType(Enum):
@@ -136,24 +153,8 @@ class SocketListener(Listener):
         try:
             while True:
                 data = await reader.readuntil(b"\n")
-                message = data.rstrip(b"\n")
-
-                space_index = message.find(b" ")
-                if space_index == -1:
-                    self.logger.warning(
-                        "Invalid message format: %s. Expected 'trigger_name trigger_value'.",
-                        message,
-                    )
-                    continue
-                trigger_name = message[:space_index].decode(
-                    "ascii", errors="ignore"
-                )
-
-                trigger_value = message[space_index + 1 :]
-
-                self.logger.debug("Received message: %s", message)
-
-                self.msg_queue.put_nowait((trigger_name, trigger_value))
+                self.logger.debug("Received message: %s", data.rstrip(b"\n"))
+                queue_event(data, self.msg_queue, self.logger)
         except asyncio.IncompleteReadError:
             self.logger.debug("Client disconnected.")
         finally:
@@ -266,17 +267,7 @@ class FileListener(Listener):
             message (str): The incoming message.
         """
         self.logger.debug("Processing message: %s", message)
-
-        if " " not in message:
-            self.logger.warning(
-                "Invalid message format: %s. Expected 'trigger_name trigger_value'.",
-                message,
-            )
-            return
-
-        trigger_name, trigger_value = message.split(" ", 1)
-
-        self.msg_queue.put_nowait((trigger_name, trigger_value))
+        queue_event(message, self.msg_queue, self.logger)
 
     async def start(self) -> None:
         """

@@ -29,6 +29,7 @@ from python_on_whales.exceptions import DockerException
 
 from radenv import ExitCodes, logging_helper
 from radenv.crash_monitor import CrashMonitor
+from radenv.event import text
 from radenv.states.state import State
 from radenv.listener import Listener, SocketListener, FileListener
 from radenv.Validator import MissingRuleError
@@ -529,7 +530,8 @@ class Test:
 
             await self.listener.catch_up()
             while not self.queue.empty():
-                trigger, value = self.queue.get_nowait()
+                event = self.queue.get_nowait()
+                trigger, value = event["trigger"], text(event.get("msg", ""))
                 try:
                     state.validator.validate(trigger, value)
                 except MissingRuleError:
