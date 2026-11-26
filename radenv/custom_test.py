@@ -28,6 +28,7 @@ from python_on_whales import DockerClient
 from python_on_whales.exceptions import DockerException
 
 from radenv import ExitCodes, logging_helper
+from radenv import tap
 from radenv.crash_monitor import CrashMonitor
 from radenv.states.state import State
 from radenv.listener import Listener, SocketListener, FileListener
@@ -127,6 +128,11 @@ class Test:
         self.log_dir = log_dir
         self.setup_timeout = setup_timeout
         self.queue: asyncio.Queue = queue or asyncio.Queue()
+        # The checks of each state that ended, and why the test stopped
+        # early, for the TAP output.
+        self.ended_states: dict[str, list] = {}
+        self.stop_reason: str | None = None
+        self.exit_code: int | None = None
         self.listener_task: asyncio.Task = None
         if project_name is None:
             project_name = self.name
@@ -417,6 +423,7 @@ class Test:
             await self.__setup_test(log_containers)
             exit_code = await self.__run_until_done()
         except SetupTimeoutError as e:
+            self.stop_reason = str(e)
             self.logger.error("%s", e)
             exit_code = ExitCodes.TIMEOUT
         except BaseException:
@@ -428,8 +435,27 @@ class Test:
 
         await self.__teardown_test()
 
-        # Return exit code based on test task
+        self.exit_code = exit_code
+        self.__write_tap()
         return exit_code
+
+    def tap_body(self, indent: str = "") -> list[str]:
+        """
+        Return the TAP plan and state subtests of the test.
+        """
+        states = [(state.name, self.ended_states.get(state.name))
+                  for state in self.states]
+        return tap.test_body(states, self.stop_reason, indent)
+
+    def __write_tap(self) -> None:
+        """
+        Write the TAP document of the test to <log_dir>/<name>.tap.
+        """
+        path = Path(self.log_dir, f"{self.name}.tap")
+        try:
+            path.write_text(tap.document(self.tap_body()), encoding="utf-8")
+        except OSError as e:
+            self.logger.error("Could not write the TAP file %s: %s", path, e)
 
     async def __run_until_done(self) -> int:
         """
@@ -454,6 +480,7 @@ class Test:
             await asyncio.wait((test_task,))
 
         if failed.done():
+            self.stop_reason = f"a container or background command failed: {failed.result()}"
             self.logger.error(
                 "Stopped test %s, a container or background command "
                 "failed: %s", self.name, failed.result()
@@ -465,6 +492,7 @@ class Test:
             return ExitCodes.VALIDATION_FAILURE
 
         if test_task not in done:
+            self.stop_reason = f"the test timed out after {self.timeout:g} seconds"
             self.logger.error(
                 "Test %s timed out after %.2f seconds", self.name, self.timeout
             )
@@ -473,6 +501,7 @@ class Test:
         # An action that fails stops this test only.  Raising would end the
         # task group in run_tests(), which cancels the other tests.
         if test_task.exception() is not None:
+            self.stop_reason = f"a state failed: {test_task.exception()}"
             self.logger.error("Stopped test %s, a state failed: %s",
                               self.name, test_task.exception())
             return ExitCodes.GENERAL_EXCEPTION
@@ -535,6 +564,7 @@ class Test:
             test_results.append(result_str)
 
             # Determine if there were any failures, add to state failures array
+            self.ended_states[state.name] = state.validator.checks
             test_state_has_failures = state.validator.has_failures()
             test_has_failures.append(test_state_has_failures)
 

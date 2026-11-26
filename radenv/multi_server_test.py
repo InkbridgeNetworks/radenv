@@ -28,7 +28,7 @@ import signal
 import sys
 from pathlib import Path
 
-from radenv import DEFAULT_LISTENER_DIR, ExitCodes, logging_helper
+from radenv import DEFAULT_LISTENER_DIR, ExitCodes, logging_helper, tap
 from radenv.crash_monitor import CrashMonitor
 from radenv.states.state_tools import generate_states
 from radenv.custom_test import (
@@ -394,6 +394,12 @@ def main(
 
     logger.info("Multi-server tests completed.")
 
+    if kwargs.get("tap"):
+        tests = [test for tests in test_sets for test in tests]
+        sys.stdout.write(tap.run_document([
+            (test.name, test.tap_body(tap.INDENT),
+             test.exit_code == ExitCodes.SUCCESS) for test in tests]))
+
     # A signal stopped the loop before any run recorded a code.
     if not codes:
         return ExitCodes.GENERAL_EXCEPTION
@@ -521,6 +527,14 @@ def parse_args(args=None, prog=__package__) -> argparse.Namespace:
         help="Docker Compose project name. Defaults to <test-name>-<compose-file-stem>.",
     )
     parser.add_argument(
+        "--tap",
+        dest="tap",
+        action="store_true",
+        default=False,
+        help="Write the results of the run to stdout in TAP version 14, and "
+             "write the other output to stderr.",
+    )
+    parser.add_argument(
         "--setup-timeout",
         dest="setup_timeout",
         type=float,
@@ -549,6 +563,9 @@ def interface() -> None:
 
     # Default exit code
     ret = ExitCodes.SUCCESS
+
+    if parsed_args.tap:
+        logging_helper.send_info_to_stderr()
 
     if parsed_args.debug:
         logging_helper.add_debug_logging()
@@ -656,6 +673,7 @@ def interface() -> None:
                 project_name=parsed_args.project_name,
                 log_dir=log_dir,
                 setup_timeout=parsed_args.setup_timeout,
+                tap=parsed_args.tap,
             )
         else:
             ret = main(
@@ -667,6 +685,7 @@ def interface() -> None:
                 project_name=parsed_args.project_name,
                 log_dir=log_dir,
                 setup_timeout=parsed_args.setup_timeout,
+                tap=parsed_args.tap,
             )
 
     else:
@@ -679,6 +698,7 @@ def interface() -> None:
             project_name=parsed_args.project_name,
             log_dir=log_dir,
             setup_timeout=parsed_args.setup_timeout,
+            tap=parsed_args.tap,
         )
 
     # Return default exit code
