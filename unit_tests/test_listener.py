@@ -25,6 +25,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from radenv.custom_test import container_name
 from radenv.listener import SocketListener, queue_event
 
 
@@ -75,6 +76,26 @@ class QueueEventTest(unittest.TestCase):
                             {"service": "homeserver1", "container": "c-1"})
         self.assertEqual(event["event_source"],
                          {"service": "own", "container": "c-1", "zone": 2})
+
+
+class ContainerNameTest(unittest.TestCase):
+    """
+    container_name() finds the container of a service, or None when the
+    service runs several containers.
+    """
+
+    def test_default_name(self) -> None:
+        self.assertEqual(container_name("p", "freeradius", {}), "p-freeradius-1")
+
+    def test_container_name(self) -> None:
+        self.assertEqual(container_name("p", "b", {"container_name": "fixed-b"}),
+                         "fixed-b")
+
+    def test_replicas(self) -> None:
+        self.assertIsNone(container_name("p", "a", {"scale": 2}))
+        self.assertIsNone(container_name("p", "c", {"deploy": {"replicas": 3}}))
+        self.assertEqual(container_name("p", "c", {"deploy": {"replicas": 1}}),
+                         "p-c-1")
 
 if __name__ == "__main__":
     unittest.main()

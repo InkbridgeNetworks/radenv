@@ -93,6 +93,19 @@ def create_container_logger(name: str, log_dir: Path = Path("logs")) -> logging.
 LISTENER_MOUNT = "/var/run/multi-server"
 
 
+def container_name(project: str, service: str, config: dict) -> str | None:
+    """
+    Return the name of the one container of a service, from the raw Compose
+    configuration of the service.  Return None for a service that runs
+    several containers, because the containers share one listener, so
+    radenv cannot tell which container wrote an event.
+    """
+    replicas = config.get("scale") or (config.get("deploy") or {}).get("replicas") or 1
+    if replicas != 1:
+        return None
+    return config.get("container_name") or f"{project}-{service}-1"
+
+
 class SetupTimeoutError(Exception):
     """
     Setup of a test did not finish within the setup timeout of the test.
@@ -213,15 +226,18 @@ class Test:
         if not services:
             return
 
+        raw = self.client.compose.config(return_json=True).get("services", {})
         overrides = {}
         shared = self.listener.listener_dest
         for service in services:
             dest = shared.with_name(f"{self.name}-{service}{shared.suffix}")
             ready = self.loop.create_future()
-            listener = type(self.listener)(
-                dest, self.queue, ready, self.logger,
-                source={"service": service,
-                        "container": f"{self.project_name}-{service}-1"})
+            source = {"service": service}
+            name = container_name(self.project_name, service, raw.get(service, {}))
+            if name:
+                source["container"] = name
+            listener = type(self.listener)(dest, self.queue, ready, self.logger,
+                                           source=source)
             task = await self.__start_one(listener, ready)
             self.service_listeners.append((listener, task))
             overrides[service] = {"environment": {"TEST_LISTENER": dest.name}}
