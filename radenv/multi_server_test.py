@@ -181,9 +181,10 @@ def build_tests(
                     )
                 )
             except ValueError as e:
-                # TODO: Log the error to the correct logger
-                logger.error("Invalid configuration in %s: %s", test_file, e)
-                logger.debug("Skipping invalid test configuration.")
+                # Stop the run before any container starts, as for a single
+                # test file.  Skipping the file would let the run pass
+                # without the test.
+                raise ValueError(f"Invalid configuration in {test_file}: {e}") from e
     else:
         try:
             if project_name:
