@@ -286,8 +286,10 @@ def parse_test_configs(
             for action in host_config.get("actions", []):
                 action_name = list(action.keys())[0]
                 if action_name not in known_actions:
-                    logger.warning("Unknown action: %s", action_name)
-                    continue
+                    raise ValueError(
+                        f"state '{state_name}': host '{host}': unknown action "
+                        f"'{action_name}', expected one of: "
+                        f"{', '.join(sorted(known_actions))}")
 
                 action_func = known_actions[action_name]
 

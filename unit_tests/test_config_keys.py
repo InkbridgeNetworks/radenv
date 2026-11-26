@@ -113,6 +113,13 @@ class ConfigKeysTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "radenv-migrate"):
             self.parse(test)
 
+    def test_unknown_action(self) -> None:
+        test = config()
+        test["states"][0]["host"]["client"]["actions"] = [{"acess_request": {}}]
+        with self.assertRaisesRegex(
+                ValueError, "host 'client': unknown action 'acess_request'"):
+            self.parse(test)
+
     def test_unknown_host_key(self) -> None:
         with self.assertRaisesRegex(
                 ValueError, "state 's': host 'client': unknown key 'action'"):
