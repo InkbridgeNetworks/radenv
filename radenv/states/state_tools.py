@@ -245,6 +245,9 @@ def parse_test_configs(
     timeout: float = raw_configs.get("timeout", 40.0)
     environment_timeout: float | None = raw_configs.get("environment_timeout")
     state_order: str = raw_configs.get("state_order", "sequence")
+    if state_order not in ("sequence", "random", "unordered", "shuffle"):
+        raise ValueError(f"test: unknown state_order '{state_order}', expected "
+                         "one of: random, sequence, shuffle, unordered")
     configs = []
     states = raw_configs.get("states", [])
     if not isinstance(states, list):
