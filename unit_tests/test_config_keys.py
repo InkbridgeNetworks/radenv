@@ -44,13 +44,14 @@ def config(**extra) -> dict:
     Build a valid test file with one state, then apply extra keys.
     """
     state = {
+        "name": "s",
         "description": "d",
         "host": {"client": {"actions": []}},
         "verify": {"timeout": 1, "timeout_mode": "window",
-                   "trigger_mode": "unordered",
-                   "triggers": [{"t": {"pass": {"msg": "fires"}}}]},
+                   "check_order": "unordered",
+                   "checks": [{"name": "c", "qualifiers": {"trigger": "t"}}]},
     }
-    test = {"timeout": 5, "state_order": "sequence", "states": {"s": state}}
+    test = {"timeout": 5, "state_order": "sequence", "states": [state]}
     for where, key in extra.items():
         target = {"test": test, "state": state, "verify": state["verify"],
                   "host": state["host"]["client"]}[where]
@@ -79,8 +80,38 @@ class ConfigKeysTest(unittest.TestCase):
 
     def test_unknown_verify_key(self) -> None:
         with self.assertRaisesRegex(ValueError,
-                                    "state 's': verify: unknown key 'trigger'"):
-            self.parse(config(verify="trigger"))
+                                    "state 's': verify: unknown key 'check'"):
+            self.parse(config(verify="check"))
+
+    def test_unknown_check_key(self) -> None:
+        test = config()
+        test["states"][0]["verify"]["checks"][0]["conditon"] = {}
+        with self.assertRaisesRegex(
+                ValueError, "state 's': check 'c': unknown key 'conditon'"):
+            self.parse(test)
+
+    def test_check_error_names_the_check(self) -> None:
+        test = config()
+        test["states"][0]["verify"]["checks"][0]["count"] = -1
+        with self.assertRaisesRegex(ValueError, "state 's': check 'c': count"):
+            self.parse(test)
+
+    def test_duplicate_names(self) -> None:
+        test = config()
+        test["states"].append(dict(test["states"][0]))
+        with self.assertRaisesRegex(ValueError, "two states are named 's'"):
+            self.parse(test)
+        test = config()
+        checks = test["states"][0]["verify"]["checks"]
+        checks.append(dict(checks[0]))
+        with self.assertRaisesRegex(ValueError, "two checks are named 'c'"):
+            self.parse(test)
+
+    def test_states_must_be_a_list(self) -> None:
+        test = config()
+        test["states"] = {"s": test["states"][0]}
+        with self.assertRaisesRegex(ValueError, "radenv-migrate"):
+            self.parse(test)
 
     def test_unknown_host_key(self) -> None:
         with self.assertRaisesRegex(

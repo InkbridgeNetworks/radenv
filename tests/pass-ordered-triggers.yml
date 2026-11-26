@@ -1,26 +1,32 @@
 timeout: 40
 state_order: sequence
 states:
-  state_1:
-    description: Basic access-request test
-    host:
-      radius-client:
-        actions:
-        - access_request:
-            target: freeradius
-            secret: testing123
-            username: testuser
-            password: testpass
-    verify:
-      timeout: 15
-      trigger_mode: ordered
-      triggers:
-      - request_pending:
-          pattern:
-            reg_pattern: (\w+) request pending
-      - request_sent:
-          pattern:
-            reg_pattern: (\w+) request sent
-      - request_complete:
-          pattern:
-            reg_pattern: (\w+) request complete
+- name: state_1
+  description: Basic access-request test
+  host:
+    radius-client:
+      actions:
+      - access_request:
+          target: freeradius
+          secret: testing123
+          username: testuser
+          password: testpass
+  verify:
+    timeout: 15
+    check_order: ordered
+    checks:
+    - name: request_pending
+      qualifiers:
+        trigger: request_pending
+      conditions:
+        msg: (\w+) request pending.*
+    - name: request_sent
+      qualifiers:
+        trigger: request_sent
+      conditions:
+        msg: (\w+) request sent.*
+    - name: request_complete
+      qualifiers:
+        trigger: request_complete
+      conditions:
+        msg: (\w+) request complete.*

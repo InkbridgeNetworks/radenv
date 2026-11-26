@@ -141,8 +141,9 @@ class Check:
                 self.failures.append(Failure(
                     f"{path}", [text(v) for v in values] or ["<no value>"]))
         if self.maximum is not None and self.count == self.maximum + 1:
+            noun = "event" if self.maximum == 1 else "events"
             self.failures.append(Failure(
-                f"expected at most {self.maximum} events"))
+                f"expected at most {self.maximum} {noun}"))
 
     def fail(self, reason: str) -> None:
         """

@@ -51,10 +51,11 @@ def build(event: str, params: dict) -> list:
     Build the actions of a test file with one state, whose host "box" runs
     one event.
     """
-    config = {"states": {"s": {
+    config = {"states": [{
+        "name": "s",
         "host": {"box": {"actions": [{event: params}]}},
         "verify": {"timeout": 1, "timeout_mode": "window"},
-    }}}
+    }]}
     with mock.patch.object(state_tools, "get_events", return_value=EVENTS):
         _, _, _, states = state_tools.parse_test_configs(
             config, "t", logging.getLogger("unit"))

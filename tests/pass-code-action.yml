@@ -1,51 +1,56 @@
 timeout: 40
 state_order: sequence
 states:
-  state_1:
-    description: Basic access-request test
-    host:
-      radius-client:
-        actions:
-        - code:
-            block: |
-              from python_on_whales import docker
+- name: state_1
+  description: Basic access-request test
+  host:
+    radius-client:
+      actions:
+      - code:
+          block: |
+            from python_on_whales import docker
 
-              logger.info("Executing custom access_request action via code block")
+            logger.info("Executing custom access_request action via code block")
 
-              command = f"echo testpass | radtest testuser testpass freeradius 0 testing123 || true"
+            command = f"echo testpass | radtest testuser testpass freeradius 0 testing123 || true"
 
-              docker.execute(source, ["bash", "-c", command], detach=True)
-    verify:
-      timeout: 15
-      trigger_mode: unordered
-      triggers:
-      - request_sent:
+            docker.execute(source, ["bash", "-c", command], detach=True)
+  verify:
+    timeout: 15
+    check_order: unordered
+    checks:
+    - name: request_sent
+      qualifiers:
+        trigger: request_sent
+      conditions:
+        msg:
           all:
             pattern:
-              reg_pattern: (\w+) request sent
+              reg_pattern: (\w+) request sent.*
             range:
               minimum: 4
               maximum: 10
-  state_2:
-    description: Introduce 100% packet loss on the radius server
-    host:
-      freeradius:
-        actions:
-        - packet_loss:
-            interface: eth0
-            loss: 100
-      radius-client:
-        actions:
-        - access_request:
-            target: freeradius
-            secret: testing123
-            username: testuser
-            password: testpass
-    verify:
-      timeout: 15
-      timeout_mode: window
-      trigger_mode: unordered
-      triggers:
-      - request_complete:
-          fail:
-            msg: "Request complete should not have fired"
+- name: state_2
+  description: Introduce 100% packet loss on the radius server
+  host:
+    freeradius:
+      actions:
+      - packet_loss:
+          interface: eth0
+          loss: 100
+    radius-client:
+      actions:
+      - access_request:
+          target: freeradius
+          secret: testing123
+          username: testuser
+          password: testpass
+  verify:
+    timeout: 15
+    timeout_mode: window
+    check_order: unordered
+    checks:
+    - name: request_complete
+      qualifiers:
+        trigger: request_complete
+      count: 0
