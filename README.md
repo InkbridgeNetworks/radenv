@@ -59,7 +59,7 @@ When several tests run, radenv exits with the highest code of all the tests.
 |------|---------|
 | 0 | Every rule passed. |
 | 1 | A rule failed, a container or background command failed, or the data directory does not exist. |
-| 2 | A test ran longer than `timeout`, or the setup of a test ran longer than `--setup-timeout`. |
+| 2 | A test ran longer than `timeout`, or the setup of a test ran longer than `environment_timeout` or `--setup-timeout`. |
 | 3 | radenv failed for another reason, for example an invalid test file. |
 
 ## Command arguments
@@ -75,7 +75,7 @@ When several tests run, radenv exits with the highest code of all the tests.
 | `--use-files` | Read triggers from a file instead of a unix socket. See [Listeners](#listeners). |
 | `--log-dir` | The directory for the container logs. Defaults to `logs/`. |
 | `--enable-container-logs`, `--no-enable-container-logs` | Write the output of each container to `<log-dir>/<container>.log`. Defaults to on. A failed `docker compose up` always writes the container logs. |
-| `--setup-timeout` | The longest time, in seconds, that the setup of a test may take, not counting image builds. Defaults to 300. |
+| `--setup-timeout` | The longest time, in seconds, that the setup of a test may take, not counting image builds. Defaults to 300. `environment_timeout` in a test file overrides the flag for the test. |
 | `--project-name` | The Docker Compose project name. Defaults to `<test>-<environment>`. |
 | `--force-build` | Build the images of the environment even when the images exist. |
 | `--filter` | Show only the log lines of the named tests. Takes a comma-separated list of test names. |
@@ -207,6 +207,7 @@ states:
 | Key | Description |
 |-----|-------------|
 | `timeout` | The longest time, in seconds, that the states of the test may run. |
+| `environment_timeout` | The longest time, in seconds, that the setup of the test may take, not counting image builds. Overrides `--setup-timeout` for the test. |
 | `state_order` | `sequence` runs the states in the order of the file. `random`, `unordered`, and `shuffle` run the states in a random order. `--seed` sets the seed of the order. Defaults to `sequence`. |
 | `states` | The states of the test, by name. |
 | `description` | A description of the state, for the logs. |

@@ -58,13 +58,15 @@ def generate_states(
 
     Returns:
         timeout (float): Timeout for the test.
+        environment_timeout (float | None): Setup timeout of the test, or
+            None when the test file does not set one.
         states (list[State]): List of State objects created from the configuration.
 
     Raises:
         ValueError: If the configuration file is invalid.
     """
     try:
-        timeout, state_order, state_configs = parse_test_configs(
+        timeout, environment_timeout, state_order, state_configs = parse_test_configs(
             config, test_name, logger=test_logger,
             monitor=monitor,
         )
@@ -106,7 +108,7 @@ def generate_states(
         random.seed(seed)
         random.shuffle(states)
 
-    return timeout, states
+    return timeout, environment_timeout, states
 
 
 def check_action(name: str, func: callable, params: dict) -> None:
@@ -148,6 +150,8 @@ def parse_test_configs(
 
     Returns:
         float: Timeout for the test.
+        float | None: Setup timeout of the test, or None when the test file
+            does not set one.
         str: State order for the test.
         list[dict]: List of state configurations. Each state configuration is a dictionary
             with keys:
@@ -182,6 +186,7 @@ def parse_test_configs(
         raw_configs = config
 
     timeout: float = raw_configs.get("timeout", 40.0)
+    environment_timeout: float | None = raw_configs.get("environment_timeout")
     state_order: str = raw_configs.get("state_order", "sequence")
     configs = []
     for state_name, state in raw_configs.get("states", {}).items():
@@ -264,4 +269,4 @@ def parse_test_configs(
         state_config["rules_map"] = rules_map
 
         configs.append(state_config)
-    return timeout, state_order, configs
+    return timeout, environment_timeout, state_order, configs

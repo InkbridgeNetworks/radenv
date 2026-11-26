@@ -189,8 +189,8 @@ class Test:
                 raise
             raise SetupTimeoutError(
                 f"Stopping test {self.name}, setup did not finish within "
-                f"{self.setup_timeout:g} seconds.  Use --setup-timeout to "
-                "raise the limit"
+                f"{self.setup_timeout:g} seconds.  Raise environment_timeout "
+                "in the test file, or --setup-timeout"
             ) from e
 
     async def __start_environment(self, log_containers: bool,

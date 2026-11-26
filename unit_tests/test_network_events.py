@@ -71,7 +71,7 @@ class NetworkEventsTest(unittest.TestCase):
             "host": {"box": {"actions": [{event: {"network": "default"}}]}},
             "verify": {"timeout": 1, "timeout_mode": "window"},
         }}}
-        _, _, states = parse_test_configs(config, "t", self.logger)
+        _, _, _, states = parse_test_configs(config, "t", self.logger)
         return states[0]["actions"][0]
 
     def test_actions_run_on_the_host_container(self) -> None:

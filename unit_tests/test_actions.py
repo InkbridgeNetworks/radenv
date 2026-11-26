@@ -56,7 +56,7 @@ def build(event: str, params: dict) -> list:
         "verify": {"timeout": 1, "timeout_mode": "window"},
     }}}
     with mock.patch.object(state_tools, "get_events", return_value=EVENTS):
-        _, _, states = state_tools.parse_test_configs(
+        _, _, _, states = state_tools.parse_test_configs(
             config, "t", logging.getLogger("unit"))
     return states[0]["actions"]
 
