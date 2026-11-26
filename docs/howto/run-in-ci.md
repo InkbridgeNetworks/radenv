@@ -64,7 +64,7 @@ The YAML block holds the keys below:
 | `count` | The check failed. | `minimum`, `received`, and `maximum` when the check has a maximum. |
 | `failures` | The check failed a condition, the maximum, or the order. | A list of entries, each with a `reason`, and with the `received` values for a failed condition. |
 
-A state that did not end, because the test stopped or timed out, is `not ok`, with a plan of `1..0 # SKIP the state did not end`, and the reason in the YAML block.
+A state that did not end, because the test stopped or timed out, is a single `not ok` test point without a subtest, with the reason in the YAML block.
 
 With `--tap`, radenv also writes one TAP document for the whole run to stdout, with each test as a subtest, and writes every other line of output to stderr. Pass stdout to a TAP reader, or redirect stdout to a file.
 
