@@ -188,10 +188,19 @@ class SocketListener(Listener):
 
             # Make sure the socket is world writable so containers can connect
             self.listener_dest.chmod(0o777)
-        except PermissionError as e:
-            self.logger.error("Permission error starting listener: %s", e)
+        except OSError as e:
+            # A long path fails here too, and the limit on the path differs
+            # between platforms, so report the length with the error.
+            error = OSError(
+                f"Could not open listener socket {self.listener_dest} "
+                f"({len(str(self.listener_dest).encode())} bytes): "
+                f"{e.strerror or e}. Pass --listener-dir with a shorter "
+                "directory that you can write to"
+            )
+            error.__cause__ = e
+            self.logger.error("%s", error)
             if not self.ready_future.done():
-                self.ready_future.set_exception(e)
+                self.ready_future.set_exception(error)
             return
 
         self.logger.debug("Listener started, setting ready future.")
