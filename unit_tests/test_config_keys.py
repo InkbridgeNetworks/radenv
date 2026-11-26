@@ -120,6 +120,12 @@ class ConfigKeysTest(unittest.TestCase):
                 ValueError, "host 'client': unknown action 'acess_request'"):
             self.parse(test)
 
+    def test_unknown_state_order(self) -> None:
+        test = config()
+        test["state_order"] = "sequental"
+        with self.assertRaisesRegex(ValueError, "unknown state_order 'sequental'"):
+            self.parse(test)
+
     def test_unknown_host_key(self) -> None:
         with self.assertRaisesRegex(
                 ValueError, "state 's': host 'client': unknown key 'action'"):
