@@ -217,7 +217,7 @@ states:
 | `verify.trigger_mode` | See [Trigger modes](#trigger-modes). Defaults to `unordered`. |
 | `verify.triggers` | A list of triggers, each with the rules that the values of the trigger must satisfy. |
 
-radenv checks every test file when radenv loads the file, before radenv starts any container. An unknown action, an unknown rule, or a parameter that an action or a rule does not accept stops radenv with exit code 3. The error names the state, the trigger, and the parameter.
+radenv checks every test file when radenv loads the file, before radenv starts any container. An unknown key, an unknown action, an unknown rule, or a parameter that an action or a rule does not accept stops radenv with exit code 3. The error names the state, the trigger, and the parameter.
 
 The files in `tests/` are working examples. A test named `pass-*` passes on every sample environment, and a test named `fail-*` fails on every sample environment.
 

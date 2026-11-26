@@ -136,6 +136,28 @@ def check_action(name: str, func: callable, params: dict) -> None:
         raise ValueError(f"Action {name}: {e}") from e
 
 
+TEST_KEYS = {"timeout", "environment_timeout", "state_order", "states"}
+STATE_KEYS = {"description", "host", "verify"}
+VERIFY_KEYS = {"timeout", "timeout_mode", "trigger_mode", "triggers"}
+HOST_KEYS = {"actions"}
+
+
+def check_keys(where: str, config: dict, known: set[str]) -> None:
+    """
+    Check that a section of a test file holds only keys that radenv reads.
+    radenv would otherwise ignore a misspelt key, and run with the default.
+
+    Raises:
+        ValueError: If the section holds an unknown key.
+    """
+    unknown = sorted(set(config) - known)
+    if unknown:
+        raise ValueError(
+            f"{where}: unknown key {', '.join(repr(k) for k in unknown)}, "
+            f"expected one of: {', '.join(sorted(known))}"
+        )
+
+
 def parse_test_configs(
     config: Path | dict, test_name: str, logger: logging.Logger,
     monitor: CrashMonitor | None = None,
@@ -185,11 +207,18 @@ def parse_test_configs(
     else:
         raw_configs = config
 
+    check_keys("test", raw_configs, TEST_KEYS)
     timeout: float = raw_configs.get("timeout", 40.0)
     environment_timeout: float | None = raw_configs.get("environment_timeout")
     state_order: str = raw_configs.get("state_order", "sequence")
     configs = []
     for state_name, state in raw_configs.get("states", {}).items():
+        check_keys(f"state '{state_name}'", state, STATE_KEYS)
+        check_keys(f"state '{state_name}': verify", state.get("verify", {}),
+                   VERIFY_KEYS)
+        for host, host_config in state.get("host", {}).items():
+            check_keys(f"state '{state_name}': host '{host}'", host_config,
+                       HOST_KEYS)
         state_config = {}
 
         state_config["name"] = state_name

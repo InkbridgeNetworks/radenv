@@ -60,7 +60,7 @@ def config(**extra) -> dict:
 
 class ConfigKeysTest(unittest.TestCase):
     """
-    A test file can set environment_timeout, the setup timeout of the test.
+    radenv rejects a key that it does not read, at every level of the file.
     """
 
     def parse(self, test: dict) -> tuple:
@@ -68,6 +68,24 @@ class ConfigKeysTest(unittest.TestCase):
 
     def test_valid(self) -> None:
         self.parse(config())
+
+    def test_unknown_test_key(self) -> None:
+        with self.assertRaisesRegex(ValueError, "test: unknown key 'timout'"):
+            self.parse(config(test="timout"))
+
+    def test_unknown_state_key(self) -> None:
+        with self.assertRaisesRegex(ValueError, "state 's': unknown key 'hosts'"):
+            self.parse(config(state="hosts"))
+
+    def test_unknown_verify_key(self) -> None:
+        with self.assertRaisesRegex(ValueError,
+                                    "state 's': verify: unknown key 'trigger'"):
+            self.parse(config(verify="trigger"))
+
+    def test_unknown_host_key(self) -> None:
+        with self.assertRaisesRegex(
+                ValueError, "state 's': host 'client': unknown key 'action'"):
+            self.parse(config(host="action"))
 
     def test_environment_timeout(self) -> None:
         test = config()
