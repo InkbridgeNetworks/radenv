@@ -2,7 +2,7 @@ linelog linelog_test_framework {
         destination = unix
         format = "bar"
         unix {
-                filename = /var/run/multi-server/$ENV{TEST_PROJECT_NAME}.sock
+                filename = /var/run/multi-server/$ENV{TEST_LISTENER}
                 pool {
                         start = 1
                         min = 1

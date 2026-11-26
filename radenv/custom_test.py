@@ -26,6 +26,7 @@ import re
 
 from python_on_whales import DockerClient
 from python_on_whales.exceptions import DockerException
+import yaml
 
 from radenv import ExitCodes, logging_helper
 from radenv import tap
@@ -87,6 +88,10 @@ def create_container_logger(name: str, log_dir: Path = Path("logs")) -> logging.
 
     return logger
 
+# The directory in the containers that holds the listeners.
+LISTENER_MOUNT = "/var/run/multi-server"
+
+
 class SetupTimeoutError(Exception):
     """
     Setup of a test did not finish within the setup timeout of the test.
@@ -136,6 +141,9 @@ class Test:
         self.listener_task: asyncio.Task = None
         if project_name is None:
             project_name = self.name
+        self.project_name = project_name
+        # The listener of each service that mounts the listener directory.
+        self.service_listeners: list[tuple[Listener, asyncio.Task]] = []
         self.client = DockerClient(
             compose_files=[self.compose_file], compose_project_name=project_name
         )
@@ -162,23 +170,68 @@ class Test:
 
     async def __start_listener(self) -> None:
         """
-        Start the listener, and wait until the listener is ready.
+        Start the shared listener, and wait until the listener is ready.
+        """
+        self.listener_task = await self.__start_one(self.listener,
+                                                    self.__ready_future)
+
+    async def __start_one(self, listener: Listener,
+                          ready: asyncio.Future) -> asyncio.Task:
+        """
+        Start a listener, and wait until the listener is ready.
+
+        Returns:
+            asyncio.Task: The task that runs the listener.
 
         Raises:
             RuntimeError: If the listener stops before the listener is ready.
             Exception: Any error that the listener stored in the ready future.
         """
-        self.listener_task = self.loop.create_task(self.listener.start())
-        await asyncio.wait(
-            (self.__ready_future, self.listener_task),
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        if not self.__ready_future.done():
+        task = self.loop.create_task(listener.start())
+        await asyncio.wait((ready, task), return_when=asyncio.FIRST_COMPLETED)
+        if not ready.done():
             raise RuntimeError(
-                f"Listener on {self.listener.listener_dest} stopped before "
+                f"Listener on {listener.listener_dest} stopped before "
                 "it was ready"
-            ) from self.listener_task.exception()
-        self.__ready_future.result()
+            ) from task.exception()
+        ready.result()
+        return task
+
+    async def __start_service_listeners(self, config) -> None:
+        """
+        Start one listener for each service that mounts the listener
+        directory.  The listener tags each event with the service.  A Compose
+        override file gives each service the name of its listener in
+        TEST_LISTENER, so that the environment file does not name it.
+        """
+        services = [
+            name for name, service in config.services.items()
+            if any(getattr(volume, "target", None) == LISTENER_MOUNT
+                   for volume in service.volumes or [])
+        ]
+        if not services:
+            return
+
+        overrides = {}
+        shared = self.listener.listener_dest
+        for service in services:
+            dest = shared.with_name(f"{self.name}-{service}{shared.suffix}")
+            ready = self.loop.create_future()
+            listener = type(self.listener)(
+                dest, self.queue, ready, self.logger,
+                source={"service": service,
+                        "container": f"{self.project_name}-{service}-1"})
+            task = await self.__start_one(listener, ready)
+            self.service_listeners.append((listener, task))
+            overrides[service] = {"environment": {"TEST_LISTENER": dest.name}}
+
+        override = Path(self.log_dir, f"{self.name}.compose-override.yml")
+        override.write_text(yaml.safe_dump({"services": overrides}),
+                            encoding="utf-8")
+        self.client = DockerClient(
+            compose_files=[self.compose_file, override],
+            compose_project_name=self.project_name,
+        )
 
     async def __setup_test(self, log_containers: bool) -> None:
         """
@@ -221,9 +274,11 @@ class Test:
             "Listener is ready. Beginning test setup for %s.", self.name
         )
 
+        config = self.client.compose.config()
+        await self.__start_service_listeners(config)
+
         # Build Docker Compose services only if forced or if any
         # service defines a build context.
-        config = self.client.compose.config()
         buildable = [
             name for name, svc in config.services.items()
             if svc.build is not None
@@ -388,6 +443,14 @@ class Test:
                 await self.listener_task
             except asyncio.CancelledError:
                 pass
+
+        for listener, task in self.service_listeners:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            await listener.stop()
 
         # Shut down the listener
         await self.listener.stop()
@@ -556,6 +619,8 @@ class Test:
                 pass
 
             await self.listener.catch_up()
+            for listener, _ in self.service_listeners:
+                await listener.catch_up()
             while not self.queue.empty():
                 state.validator.validate(self.queue.get_nowait())
 

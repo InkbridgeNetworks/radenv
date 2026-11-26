@@ -117,22 +117,26 @@ An environment is a Docker Compose file. The Compose file can use the variables 
 | `LISTENER_DIR` | The listener directory. |
 | `TEST_LOGGER_CONFIG` | The file name of the `linelog` configuration for the listener, in `data/freeradius/utils/`. |
 | `COMPOSE_PROJECT_NAME` | The project name of the test, for example `pass-code-rule-use-files`. |
+| `TEST_LISTENER` | The file name of the listener of the service, set by radenv for each service that mounts the listener directory. |
 | `FREERADIUS_IMAGE` | The FreeRADIUS image, when you set the variable. |
 
 The files in `environments/` are working examples.
 
 ## Listeners
 
-radenv reads the events from a listener in `LISTENER_DIR`. Each test has one listener, named after the project of the test:
+radenv reads the events from listeners in `LISTENER_DIR`. Each service that mounts the listener directory, at `/var/run/multi-server/`, gets its own listener, named after the project of the test and the service:
 
-- By default, the listener is a unix socket, `<project>.sock`.
-- With `--use-files`, the listener is a file, `<project>.txt`. Use `--use-files` when the containers cannot reach a unix socket on the host, for example with Docker Desktop on macOS.
+- By default, each listener is a unix socket, for example `<project>-homeserver1.sock`.
+- With `--use-files`, each listener is a file, for example `<project>-homeserver1.txt`. Use `--use-files` when the containers cannot reach a unix socket on the host, for example with Docker Desktop on macOS.
 
-Each FreeRADIUS container needs three things to write to the listener:
+radenv passes each service the name of its listener in the environment variable `TEST_LISTENER`, through a Compose override file that radenv writes to `<log-dir>/<test>.compose-override.yml`. radenv tags each event with the service that wrote the event, in the field `event_source`, for example `{"service": "homeserver1", "container": "<project>-homeserver1-1"}`. A check can then select the events of one service with a qualifier such as `event_source.service: homeserver1`. radenv keeps any key of `event_source` that the service wrote itself.
+
+radenv also keeps one shared listener for the whole test, `<project>.sock` or `<project>.txt`. An event on the shared listener carries no `event_source`. The shared listener serves `linelog` configurations that name the listener after `TEST_PROJECT_NAME`.
+
+Each FreeRADIUS container needs two things to write to its listener:
 
 1. The listener directory, mounted at `/var/run/multi-server/`.
-2. The `linelog_test_framework` module, from `data/freeradius/utils/${TEST_LOGGER_CONFIG}`, mounted and enabled.
-3. The environment variable `TEST_PROJECT_NAME`, set to the project name. The `linelog` configuration names the listener after `TEST_PROJECT_NAME`.
+2. The `linelog_test_framework` module, from `data/freeradius/utils/${TEST_LOGGER_CONFIG}`, mounted and enabled. The module writes to `/var/run/multi-server/$ENV{TEST_LISTENER}`.
 
 For example:
 
@@ -144,7 +148,6 @@ entrypoint:
 - bash
 - -c
 - |
-  export TEST_PROJECT_NAME=${COMPOSE_PROJECT_NAME} && \
   ln -sf /etc/raddb/mods-available/linelog_test_framework /etc/raddb/mods-enabled/linelog_test_framework && \
   exec /docker-entrypoint.sh "$@"
 ```
@@ -281,7 +284,7 @@ Send a request to a container before a `packet_loss` action on the container. In
 
 ## The reply to an Access-Request
 
-`radtest` runs in the background, so the state carries on while `radtest` waits for the reply. When `radtest` finishes, radenv adds the event `{"trigger": "access_request_reply", "msg": "Access-Accept"}` to the state, with the type of the reply in `msg`. `msg` is `none` when no reply arrived before `radtest` gave up. Check the reply like any other event:
+`radtest` runs in the background, so the state carries on while `radtest` waits for the reply. When `radtest` finishes, radenv adds the event `{"trigger": "access_request_reply", "msg": "Access-Accept"}` to the state, with the type of the reply in `msg`. The event carries `event_source` with the action, and the service that ran the action. `msg` is `none` when no reply arrived before `radtest` gave up. Check the reply like any other event:
 
 ```
 checks:

@@ -1,0 +1,32 @@
+timeout: 40
+state_order: sequence
+states:
+- name: send_request
+  description: Check which service reported each event
+  host:
+    radius-client:
+      actions:
+      - access_request:
+          target: freeradius
+          secret: testing123
+          username: testuser
+          password: testpass
+  verify:
+    timeout: 15
+    checks:
+    # radenv reports the reply for the access_request action, which runs
+    # on the radius-client service.
+    - name: reply_from_client
+      qualifiers:
+        trigger: access_request_reply
+        event_source.service: radius-client
+      conditions:
+        event_source.action: access_request
+    # The sql module writes request_sent on the service that runs sql:
+    # freeradius, or a home server behind a proxy.
+    - name: query_from_server
+      qualifiers:
+        trigger: request_sent
+      conditions:
+        event_source.service: freeradius|homeserver\d*
+        event_source.container: .*-1
