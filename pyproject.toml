@@ -33,6 +33,7 @@ dependencies = [
     "termcolor",
     "aiofiles",
     "watchfiles",
+    "jsonpath-ng",
 ]
 
 [tool.hatch.version]
