@@ -504,7 +504,8 @@ def parse_args(args=None, prog=__package__) -> argparse.Namespace:
         "-v",
         dest="verbose",
         action="count",
-        help="Enable verbose logging.",
+        help="Also list the checks that passed in the results.  Repeating "
+             "the flag changes nothing.",
     )
     parser.add_argument(
         "--log-dir",
@@ -592,7 +593,7 @@ def interface() -> None:
     if parsed_args.verbose:
         global VERBOSE_LEVEL
         VERBOSE_LEVEL = parsed_args.verbose
-        logger.info("Verbose mode enabled. Verbose level: %d", VERBOSE_LEVEL)
+        logger.debug("Listing the checks that passed in the results")
 
     if parsed_args.filter:
         filter_names = [
