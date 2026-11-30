@@ -26,6 +26,11 @@ states:
             range:
               minimum: 4
               maximum: 10
+    # Wait for the request to complete, so that the request_complete of
+    # this request cannot arrive in state_2.
+    - name: request_complete
+      qualifiers:
+        trigger: request_complete
 - name: state_2
   description: Introduce 100% packet loss on the radius server
   host:
