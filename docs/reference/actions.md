@@ -4,7 +4,7 @@ An action is one thing that a state does to a container, for example sending an 
 
 ## How radenv runs actions
 
-A state lists the actions under `host`, below the service name of the container that runs the actions. radenv runs the actions on the container of the service: the `container_name` of the service when the environment sets one, otherwise `<project>-<service>-1`. For example, the service `radius-client` of the project `pass-code-rule-use-files` runs in the container `pass-code-rule-use-files-radius-client-1`. For a service with several containers, radenv runs the actions on the first container, `<project>-<service>-1`.
+A state lists the actions under `host`, below the service name of the container that runs the actions. radenv runs the actions on the container of the service. The container name is `<project>-<container_name>` when the environment sets `container_name` on the service, and `<project>-<service>-1` when the environment does not set `container_name`. For example, the service `radius-client` of the project `pass-code-rule-use-files` runs in the container `pass-code-rule-use-files-radius-client-1`. For a service with several containers, radenv runs the actions on the first container, `<project>-<service>-1`.
 
 radenv runs the actions one at a time, in the order of the test file. radenv starts the next action when the previous action returns. Some actions return before the work of the action finishes, for example `access_request`, and `command` with `detach: true`.
 
@@ -42,7 +42,7 @@ Runs a command with `bash -c` in the container of the state.
 | `command` | none | The command. |
 | `detach` | `false` | With `true`, runs the command in the background. |
 
-Before the command runs, radenv replaces each `${<service>}` in the command with the container name of the service. For example, in the project `pass-code-rule-use-files`, `${freeradius}` becomes `pass-code-rule-use-files-freeradius-1`, or the `container_name` of the service when the environment sets one. radenv replaces every `${name}` whose name holds only letters, digits, `_`, and `-`, including a shell variable such as `${HOME}`. Write a shell variable without braces, for example `$HOME`.
+Before the command runs, radenv replaces each `${<service>}` in the command with the container name of the service. For example, in the project `pass-code-rule-use-files`, `${freeradius}` becomes `pass-code-rule-use-files-freeradius-1`. When the environment sets `container_name` on the service `freeradius`, `${freeradius}` becomes `pass-code-rule-use-files-<container_name>`. radenv replaces every `${name}` whose name holds only letters, digits, `_`, and `-`, including a shell variable such as `${HOME}`. Write a shell variable without braces, for example `$HOME`.
 
 Without `detach`, the action waits for the command to finish. A command that exits with a code other than 0 fails the action, and radenv stops the test with exit code 3.
 

@@ -25,7 +25,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from radenv.custom_test import container_name
+from radenv.custom_test import container_name, rename_override
 from radenv.listener import SocketListener, queue_event
 
 
@@ -87,15 +87,48 @@ class ContainerNameTest(unittest.TestCase):
     def test_default_name(self) -> None:
         self.assertEqual(container_name("p", "freeradius", {}), "p-freeradius-1")
 
-    def test_container_name(self) -> None:
+    def test_container_name_gets_the_project(self) -> None:
         self.assertEqual(container_name("p", "b", {"container_name": "fixed-b"}),
-                         "fixed-b")
+                         "p-fixed-b")
 
     def test_replicas(self) -> None:
         self.assertIsNone(container_name("p", "a", {"scale": 2}))
         self.assertIsNone(container_name("p", "c", {"deploy": {"replicas": 3}}))
         self.assertEqual(container_name("p", "c", {"deploy": {"replicas": 1}}),
                          "p-c-1")
+
+
+class RenameOverrideTest(unittest.TestCase):
+    """
+    rename_override() gives a container_name the project as a prefix, and
+    keeps the container_name as an alias on each network of the service.
+    """
+
+    def test_no_container_name(self) -> None:
+        self.assertEqual(rename_override("p", {"networks": {"default": None}}),
+                         {})
+
+    def test_alias_on_each_network(self) -> None:
+        config = {"container_name": "fr",
+                  "networks": {"front": None, "back": {"aliases": ["x"]}}}
+        self.assertEqual(rename_override("p", config), {
+            "container_name": "p-fr",
+            "networks": {"front": {"aliases": ["fr"]},
+                         "back": {"aliases": ["fr"]}},
+        })
+
+    def test_default_network(self) -> None:
+        self.assertEqual(rename_override("p", {"container_name": "fr"}), {
+            "container_name": "p-fr",
+            "networks": {"default": {"aliases": ["fr"]}},
+        })
+
+    def test_network_mode_has_no_alias(self) -> None:
+        self.assertEqual(
+            rename_override("p", {"container_name": "fr",
+                                  "network_mode": "host"}),
+            {"container_name": "p-fr"})
+
 
 if __name__ == "__main__":
     unittest.main()

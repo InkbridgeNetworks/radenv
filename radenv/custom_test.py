@@ -97,13 +97,42 @@ def container_name(project: str, service: str, config: dict) -> str | None:
     """
     Return the name of the one container of a service, from the raw Compose
     configuration of the service.  Return None for a service that runs
-    several containers, because the containers share one listener, so
-    radenv cannot tell which container wrote an event.
+    several containers.  Because the containers share one listener, radenv
+    cannot tell which container wrote an event.
+
+    radenv prefixes container_name with the project, because Docker refuses
+    a second container with the same name.  See rename_override().
     """
     replicas = config.get("scale") or (config.get("deploy") or {}).get("replicas") or 1
     if replicas != 1:
         return None
-    return config.get("container_name") or f"{project}-{service}-1"
+    fixed = config.get("container_name")
+    return f"{project}-{fixed}" if fixed else f"{project}-{service}-1"
+
+
+def rename_override(project: str, config: dict) -> dict:
+    """
+    Return the Compose override that sets the container name that
+    container_name() returns.  Return an empty dict when the service does
+    not set container_name.
+
+    Because Docker refuses a second container with the same name, two tests
+    that share the environment cannot both use the original name.  The
+    override adds the original name as an alias on each network of the
+    service, so that the other containers reach the service by the original
+    name.  A service with network_mode has no networks of its own.  The
+    override does not add an alias for that service.
+    """
+    fixed = config.get("container_name")
+    if not fixed:
+        return {}
+    override = {"container_name": f"{project}-{fixed}"}
+    if "network_mode" not in config:
+        override["networks"] = {
+            network: {"aliases": [fixed]}
+            for network in config.get("networks") or {"default": None}
+        }
+    return override
 
 
 class SetupTimeoutError(Exception):
@@ -214,36 +243,46 @@ class Test:
         ready.result()
         return task
 
-    async def __start_service_listeners(self, config, raw: dict) -> None:
+    async def __start_service_listeners(self, config, names: dict) -> dict:
         """
         Start one listener for each service that mounts the listener
-        directory.  The listener tags each event with the service.  A Compose
-        override file gives each service the name of its listener in
-        TEST_LISTENER, so that the environment file does not name it.
+        directory.  The listener tags each event with the service, and with
+        the container name from names (service to container_name() result)
+        when the service has one container.
+
+        Returns:
+            dict: The Compose override for each service.  The override sets
+                TEST_LISTENER to the name of the listener of the service, so
+                that the environment file does not name the listener.
         """
         services = [
             name for name, service in config.services.items()
             if any(getattr(volume, "target", None) == LISTENER_MOUNT
                    for volume in service.volumes or [])
         ]
-        if not services:
-            return
-
         overrides = {}
         shared = self.listener.listener_dest
         for service in services:
             dest = shared.with_name(f"{self.name}-{service}{shared.suffix}")
             ready = self.loop.create_future()
             source = {"service": service}
-            name = container_name(self.project_name, service, raw.get(service, {}))
-            if name:
+            if name := names.get(service):
                 source["container"] = name
             listener = type(self.listener)(dest, self.queue, ready, self.logger,
                                            source=source)
             task = await self.__start_one(listener, ready)
             self.service_listeners.append((listener, task))
             overrides[service] = {"environment": {"TEST_LISTENER": dest.name}}
+        return overrides
 
+    def __apply_override(self, overrides: dict) -> None:
+        """
+        Write the overrides to <log-dir>/<test>.compose-override.yml, and
+        make every later Compose call of the test use the file.  Do nothing
+        when overrides is empty.
+        """
+        if not overrides:
+            return
         override = Path(self.log_dir, f"{self.name}.compose-override.yml")
         override.write_text(yaml.safe_dump({"services": overrides}),
                             encoding="utf-8")
@@ -296,12 +335,19 @@ class Test:
         config = self.client.compose.config()
         raw = self.client.compose.config(return_json=True)
         raw_services = raw.get("services", {}) if isinstance(raw, dict) else {}
+        names, overrides = {}, {}
         for service in config.services:
-            self.containers[service] = (
-                container_name(self.project_name, service,
-                               raw_services.get(service, {}))
-                or f"{self.project_name}-{service}-1")
-        await self.__start_service_listeners(config, raw_services)
+            settings = raw_services.get(service, {})
+            names[service] = container_name(self.project_name, service,
+                                            settings)
+            self.containers[service] = (names[service]
+                                        or f"{self.project_name}-{service}-1")
+            if rename := rename_override(self.project_name, settings):
+                overrides[service] = rename
+        for service, listener in (
+                await self.__start_service_listeners(config, names)).items():
+            overrides.setdefault(service, {}).update(listener)
+        self.__apply_override(overrides)
 
         # Build Docker Compose services only if forced or if any
         # service defines a build context.

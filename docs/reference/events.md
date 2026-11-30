@@ -48,7 +48,7 @@ radenv adds the field `event_source` to each event that arrives on the listener 
 | Key | Set for | Value |
 |-----|---------|-------|
 | `service` | Every event that carries `event_source`. | The service that wrote the event, or the service that ran the action. |
-| `container` | An event from a service that runs one container, and an event that an action reports. | The container name: the `container_name` of the service when the environment sets one, otherwise `<project>-<service>-1`, for example `pass-event-source-use-files-freeradius-1`. A service that runs several containers, with `scale` or `deploy.replicas`, has no `container`, because the containers share one listener. |
+| `container` | An event from a service that runs one container, and an event that an action reports. | The container name. The name is `<project>-<container_name>` when the environment sets `container_name` on the service, and `<project>-<service>-1` otherwise, for example `pass-event-source-use-files-freeradius-1`. A service that runs several containers, with `scale` or `deploy.replicas`, does not have `container`, because the containers share one listener. |
 | `action` | Events that an action reports. | The name of the action as the test file writes the name, for example `access_request`. |
 
 When the line already holds `event_source` as a map, radenv keeps every key that the line sets, and adds only the missing keys.

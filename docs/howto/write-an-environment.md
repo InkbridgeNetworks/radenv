@@ -126,13 +126,14 @@ radenv stops a test with exit code 1 when a container exits with a code other th
 
 ## Let tests run at the same time
 
-radenv runs every test against the environment at the same time, each test in a separate Docker Compose project. Compose names the containers and the default network after the project, for example `pass-code-rule-use-files-freeradius-1`, so the tests do not collide. Three settings give every project the same name or resource, and the tests then collide:
+radenv runs every test against the environment at the same time, each test in a separate Docker Compose project. Compose names the containers and the default network after the project, for example `pass-code-rule-use-files-freeradius-1`, so the tests do not collide. Two settings give every project the same resource, and the tests then collide:
 
-1. `container_name` on a service. Docker refuses a second container with the same name, so the second test fails to start.
-2. A network with a fixed `name`, for example `networks: default: name: test_network`. Every test joins the same network.
-3. A published host port, for example `ports: ["1812:1812/udp"]`. Only one container can bind the port.
+1. A network with a fixed `name`, for example `networks: default: name: test_network`. Every test joins the same network.
+2. A published host port, for example `ports: ["1812:1812/udp"]`. Only one container can bind the port.
 
-Leave these settings out of an environment that several tests share. radenv supports `container_name`, and runs the actions and tags the events of a service with that name. Use `container_name` only in an environment that runs one test at a time.
+Leave these settings out of an environment that several tests share.
+
+Because Docker refuses a second container with the same name, radenv adds the project name as a prefix to each `container_name`. For example, `container_name: custom-fr` becomes `pass-code-rule-use-files-custom-fr`. radenv also adds `custom-fr` as a network alias of the service, on each network of the service, so that the other containers of the test reach the service as `custom-fr`. A service with `network_mode` has no networks of its own. radenv does not add an alias to that service. Because the container name changes, a script on the host must run `docker exec pass-code-rule-use-files-custom-fr` instead of `docker exec custom-fr`. The actions, the `${<service>}` expansion in `command`, and the `container` key of `event_source` use the new container name. radenv writes the new container names and the aliases to `<log-dir>/<test>.compose-override.yml`.
 
 ## Run the tests against the environment
 
