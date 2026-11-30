@@ -84,6 +84,16 @@ states:
 
 `radenv-migrate` stops on two rules of the same name on one path, which can come from a `json` rule. Migrate such a trigger by hand.
 
+## Change a `window` state to `bound`
+
+`radenv-migrate` keeps the `timeout_mode` of each state. A `window` state runs for the whole of `verify.timeout`, and a `bound` state ends as soon as every check settles. Changing a state to `bound` can shorten a test a lot, but the earlier end changes which state an event belongs to:
+
+1. A `bound` state ends when the checks of the state settle, which can be a fraction of a second after the actions of the state.
+2. An event that the actions caused, and that arrives after that moment, belongs to the next state. Examples are the completion of a request, or a reply that arrives late.
+3. A check in the next state can then see the event. A `count: 0` check in the next state fails.
+
+Before you change a state to `bound`, add a check for each event that the actions of the state cause, for example the `request_complete` of a request. The state then ends only after the last of those events. Keep `window` for a state whose events you cannot list. On macOS with `--use-files`, a `bound` state runs for the whole of `verify.timeout`, so run the changed test on Linux to see the early end.
+
 ## Migrate a Jinja template
 
 A test file that uses Jinja `{% %}` blocks is not valid YAML before rendering. Because of that, `radenv-migrate` cannot read the template. For each template:
