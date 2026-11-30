@@ -124,6 +124,16 @@ Do not use a request to FreeRADIUS, such as Status-Server, as a healthcheck. A r
 
 radenv stops a test with exit code 1 when a container exits with a code other than 0, or when a container starts a second time. A restart policy such as `restart: unless-stopped` hides the exit of a container. Because of that, radenv treats a second start as a failure. A container that exits with code 0 is not a failure, because FreeRADIUS exits with code 0 when a load generator (`proto_load`) finishes.
 
+## Let tests run at the same time
+
+radenv runs every test against the environment at the same time, each test in a separate Docker Compose project. Compose names the containers and the default network after the project, for example `pass-code-rule-use-files-freeradius-1`, so the tests do not collide. Three settings give every project the same name or resource, and the tests then collide:
+
+1. `container_name` on a service. Docker refuses a second container with the same name, so the second test fails to start.
+2. A network with a fixed `name`, for example `networks: default: name: test_network`. Every test joins the same network.
+3. A published host port, for example `ports: ["1812:1812/udp"]`. Only one container can bind the port.
+
+Leave these settings out of an environment that several tests share. radenv supports `container_name`, and runs the actions and tags the events of a service with that name. Use `container_name` only in an environment that runs one test at a time.
+
 ## Run the tests against the environment
 
 Pass the environment file to `radenv` with `--compose`:
