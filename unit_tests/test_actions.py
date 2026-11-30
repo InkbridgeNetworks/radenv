@@ -54,7 +54,7 @@ EVENTS = {"local_names": local_names, "with_source": with_source,
           "reporting": reporting}
 
 
-def build(event: str, params: dict, report=None) -> list:
+def build(event: str, params: dict, report=None, containers=None) -> list:
     """
     Build the actions of a test file with one state, whose host "box" runs
     one event.
@@ -66,7 +66,8 @@ def build(event: str, params: dict, report=None) -> list:
     }]}
     with mock.patch.object(state_tools, "get_events", return_value=EVENTS):
         _, _, _, states = state_tools.parse_test_configs(
-            config, "t", logging.getLogger("unit"), report=report)
+            config, "t", logging.getLogger("unit"), report=report,
+            containers=containers)
     return states[0]["actions"]
 
 
@@ -110,6 +111,26 @@ class ActionTest(unittest.TestCase):
             "trigger": "done", "msg": "hi",
             "event_source": {"action": "reporting", "service": "box",
                              "container": "t-box-1"}}])
+
+    def test_container_names_are_read_when_the_action_runs(self) -> None:
+        containers: dict = {}
+        action = build("with_source", {"message": "hi"}, containers=containers)[0]
+        containers["box"] = "fixed-box"
+        action()
+        self.assertEqual(calls[-1]["source"], "fixed-box")
+
+    def test_default_container_name(self) -> None:
+        build("with_source", {"message": "hi"})[0]()
+        self.assertEqual(calls[-1]["source"], "t-box-1")
+
+    def test_command_expands_container_names(self) -> None:
+        from radenv.events import CommandEvents
+        with mock.patch.object(CommandEvents, "docker") as docker:
+            CommandEvents.run_command(
+                "src", "ping -c1 ${freeradius}", logging.getLogger("unit"), "t",
+                containers={"freeradius": "fixed-fr"}.get)
+        docker.execute.assert_called_once_with(
+            "src", ["bash", "-c", "ping -c1 fixed-fr"], detach=False)
 
 if __name__ == "__main__":
     unittest.main()

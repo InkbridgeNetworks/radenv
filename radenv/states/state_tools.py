@@ -43,6 +43,7 @@ def generate_states(
     seed: int | None = None,
     monitor: CrashMonitor | None = None,
     report: Callable[[dict], None] | None = None,
+    containers: dict[str, str] | None = None,
 ) -> tuple[float, list[State]]:
     """
     Generate a list of states for testing.
@@ -57,6 +58,8 @@ def generate_states(
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
         report (Callable | None): Passed to actions that take report.
             Adds an event to the events of the test.
+        containers (dict | None): The container name of each service, which
+            the test fills in when it reads the Compose file.
 
     Returns:
         timeout (float): Timeout for the test.
@@ -70,7 +73,7 @@ def generate_states(
     try:
         timeout, environment_timeout, state_order, state_configs = parse_test_configs(
             config, test_name, logger=test_logger,
-            monitor=monitor, report=report,
+            monitor=monitor, report=report, containers=containers,
         )
     except ValueError as e:
         # TODO: Log the error to the correct logger
@@ -121,7 +124,7 @@ def check_action(name: str, func: callable, params: dict) -> None:
         ValueError: If a parameter is unexpected or missing.
     """
     signature = inspect.signature(func)
-    injected = ("source", "test_name", "monitor", "report", "logger")
+    injected = ("source", "test_name", "monitor", "report", "containers", "logger")
     unexpected = [p for p in params if p not in signature.parameters]
     if unexpected:
         expected = [p for p in signature.parameters if p not in injected]
@@ -193,6 +196,7 @@ def parse_test_configs(
     config: Path | dict, test_name: str, logger: logging.Logger,
     monitor: CrashMonitor | None = None,
     report: Callable[[dict], None] | None = None,
+    containers: dict[str, str] | None = None,
 ) -> tuple[float, str, list[dict]]:
     """
     Parse the test configuration file.
@@ -203,6 +207,8 @@ def parse_test_configs(
         monitor (CrashMonitor | None): Passed to actions that take a monitor.
         report (Callable | None): Passed to actions that take report.
             Adds an event to the events of the test.
+        containers (dict | None): The container name of each service, which
+            the test fills in when it reads the Compose file.
 
     Returns:
         float: Timeout for the test.
@@ -248,6 +254,13 @@ def parse_test_configs(
     if state_order not in ("sequence", "random", "unordered", "shuffle"):
         raise ValueError(f"test: unknown state_order '{state_order}', expected "
                          "one of: random, sequence, shuffle, unordered")
+    def container(service: str) -> str:
+        """
+        Return the container name of a service, from the names that the test
+        reads from the Compose file, or the Compose default.
+        """
+        return (containers or {}).get(service) or f"{test_name}-{service}-1"
+
     configs = []
     states = raw_configs.get("states", [])
     if not isinstance(states, list):
@@ -300,18 +313,25 @@ def parse_test_configs(
                 def build_action(func, params, host):
                     accepted = inspect.signature(func).parameters
 
-                    # if the function takes a source parameter, add it
+                    # The container names are known only once the test
+                    # reads the Compose file, so the action looks the names
+                    # up when the action runs.  These placeholders let
+                    # check_action() check the parameters now.
                     if "source" in accepted:
-                        params["source"] = f"{test_name}-{host}-1"
+                        params["source"] = container(host)
 
-                    # if the function takes a target parameter, update it
+                    target_service = None
                     if "target" in accepted:
                         if "target" not in params:
                             raise ValueError(
                                 f"Action {action_name} requires a target parameter."
                             )
-                        # Update the target to include the full container name
-                        params["target"] = f"{test_name}-{params['target']}-1"
+                        target_service = params["target"]
+                        params["target"] = container(target_service)
+
+                    # if the function takes the container names, add them
+                    if "containers" in accepted:
+                        params["containers"] = container
 
                     # if the function takes a test_name parameter, add it
                     if "test_name" in accepted:
@@ -324,20 +344,25 @@ def parse_test_configs(
                     # if the function reports events of its own, add report,
                     # which tags each event with the action and the host
                     if "report" in accepted and report is not None:
-                        source = {"action": action_name, "service": host,
-                                  "container": f"{test_name}-{host}-1"}
-                        params["report"] = lambda event, source=source: report(
-                            {**event, "event_source": {
+                        def tagged(event, host=host):
+                            source = {"action": action_name, "service": host,
+                                      "container": container(host)}
+                            report({**event, "event_source": {
                                 **source, **event.get("event_source", {})}})
+                        params["report"] = tagged
 
                     check_action(action_name, func, params)
 
-                    # If the function takes a logger parameter, set a default logger
-                    if "logger" in accepted:
-                        return lambda logger=logging_helper.get_logger(): func(
-                            **params, logger=logger
-                        )
-                    return lambda logger=None: func(**params)
+                    def run(logger=None):
+                        current = dict(params)
+                        if "source" in accepted:
+                            current["source"] = container(host)
+                        if target_service is not None:
+                            current["target"] = container(target_service)
+                        if "logger" in accepted:
+                            current["logger"] = logger or logging_helper.get_logger()
+                        return func(**current)
+                    return run
 
                 action_params = action.get(action_name) or {}
                 actions.append(build_action(action_func, action_params, host))

@@ -135,6 +135,7 @@ class Test:
         monitor: CrashMonitor | None = None,
         setup_timeout: float = 300.0,
         queue: asyncio.Queue | None = None,
+        containers: dict[str, str] | None = None,
     ) -> None:
         self.name = name
         self.states = states
@@ -156,6 +157,8 @@ class Test:
         if project_name is None:
             project_name = self.name
         self.project_name = project_name
+        # The container name of each service, which the actions read.
+        self.containers = containers if containers is not None else {}
         # The listener of each service that mounts the listener directory.
         self.service_listeners: list[tuple[Listener, asyncio.Task]] = []
         self.client = DockerClient(
@@ -211,7 +214,7 @@ class Test:
         ready.result()
         return task
 
-    async def __start_service_listeners(self, config) -> None:
+    async def __start_service_listeners(self, config, raw: dict) -> None:
         """
         Start one listener for each service that mounts the listener
         directory.  The listener tags each event with the service.  A Compose
@@ -226,7 +229,6 @@ class Test:
         if not services:
             return
 
-        raw = self.client.compose.config(return_json=True).get("services", {})
         overrides = {}
         shared = self.listener.listener_dest
         for service in services:
@@ -292,7 +294,14 @@ class Test:
         )
 
         config = self.client.compose.config()
-        await self.__start_service_listeners(config)
+        raw = self.client.compose.config(return_json=True)
+        raw_services = raw.get("services", {}) if isinstance(raw, dict) else {}
+        for service in config.services:
+            self.containers[service] = (
+                container_name(self.project_name, service,
+                               raw_services.get(service, {}))
+                or f"{self.project_name}-{service}-1")
+        await self.__start_service_listeners(config, raw_services)
 
         # Build Docker Compose services only if forced or if any
         # service defines a build context.

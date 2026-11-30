@@ -17,6 +17,7 @@ SUCH DAMAGE."""
 
 """Module for handling command events in a multi-server test environment."""
 
+from collections.abc import Callable
 import logging
 import re
 
@@ -37,6 +38,7 @@ def run_command(
     test_name: str,
     detach: bool = False,
     monitor: CrashMonitor | None = None,
+    containers: Callable[[str], str] | None = None,
 ) -> None:
     """
     Execute a command in a specified container.
@@ -47,6 +49,8 @@ def run_command(
         detach (bool, optional): Whether to run the command in detached mode. Defaults to False.
         monitor (CrashMonitor | None, optional): Runs detached commands, and
             records a failure if one exits non-zero.
+        containers (Callable | None, optional): Returns the container name of
+            a service, for ${service} in the command.
 
     Raises:
         python_on_whales.exceptions.NoSuchContainer: If the container does not exist.
@@ -57,7 +61,8 @@ def run_command(
     pattern = re.compile(r"\$\{([a-zA-Z0-9_-]+)\}")
     matches = pattern.findall(command)
     for match in matches:
-        full_container_name = f"{test_name}-{match}-1"
+        full_container_name = (containers(match) if containers
+                               else f"{test_name}-{match}-1")
         command = command.replace(f"${{{match}}}", full_container_name)
 
     logger.debug("Running command in %s: %s", source, command)
