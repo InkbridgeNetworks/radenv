@@ -9,7 +9,7 @@ radenv tests FreeRADIUS servers that run in Docker containers. The pages below f
 ## How-to guides
 
 - [Write an environment](howto/write-an-environment.md): connect FreeRADIUS containers to radenv with listeners, `linelog`, the test subnet script, and healthchecks.
-- [Migrate from radenv 1](howto/migrate-from-radenv-1.md): rewrite radenv 1 test files and Jinja templates with `radenv-migrate`.
+- [Migrate from radenv 1](howto/migrate-from-radenv-1.md): install radenv 2, see what changes in environments and on the command line, and rewrite radenv 1 test files and Jinja templates with `radenv-migrate`.
 - [Run radenv in CI](howto/run-in-ci.md): read exit codes, collect Test Anything Protocol (TAP) results, size the setup timeout, and keep the log files.
 
 ## Concepts

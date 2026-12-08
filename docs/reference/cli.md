@@ -38,7 +38,7 @@ radenv runs every test file against every environment file, and runs all of the 
 | `--force-build` | off | Build the images of the environment even when the images exist. |
 | `--filter` | none | Show only the log lines of the named tests. Takes a comma-separated list of test names, for example `pass-code-rule-use-files`. |
 | `-o`, `--output` | `multi_server_test.log` | The file for the test results. |
-| `-s`, `--seed` | random | The seed for shuffling the states of a test with `state_order: random`. `--seed 0` also picks a random seed. |
+| `-s`, `--seed` | random | The seed for shuffling the states of a test with `state_order: random`. |
 | `-v`, `--verbose` | off | List the events of each check in the results. Give `-v` twice to also list every event of each state, including events that no check selected. |
 | `-x`, `--debug` | off | Log debug output to stderr. |
 
@@ -62,7 +62,7 @@ The time of step 2 does not count towards `--setup-timeout` or `environment_time
 | `<log-dir>/<test>.tap` | The results of the test, in TAP version 14. See [TAP output](../howto/run-in-ci.md#tap-output). |
 | `<log-dir>/<container>.log` | The output of each container, unless `--no-enable-container-logs` is set. |
 | `<log-dir>/<container>.commands.log` | The output of each `command` action with `detach: true`. |
-| `<log-dir>/<test>.compose-override.yml` | The Compose override file that sets `TEST_LISTENER` for each service. |
+| `<log-dir>/<test>.compose-override.yml` | The Compose override file of the test. The file sets `TEST_LISTENER` for each service that mounts the listener directory. For each service with a `container_name`, the file sets the prefixed name and the network aliases. See [Let tests run at the same time](../howto/write-an-environment.md#let-tests-run-at-the-same-time). |
 | `<output>` | The results of every state of every test. |
 | `<listener-dir>/<listener>.txt.bak` | With `--use-files`, the events that each listener file received. |
 
@@ -143,7 +143,7 @@ Renders a `.yml` file or a `.j2` Jinja2 template into an environment file and a 
 | `--volume-src` | none | With `--process-volumes`, the directory that `${DATA_PATH}` stands for. |
 | `-h`, `--help` | | Show the help text. |
 
-Without `--aux-file`, radenv-config ignores `--vars-file`, `-D`, `--include-path`, `--output-path`, and `--process-volumes`. The relative defaults are relative to the current directory.
+The relative defaults are relative to the current directory.
 
 radenv-config exits with code 0 on success. radenv-config exits with code 1 when the file does not exist, the file type is not `.yml` or `.j2`, a template fails to render, a `-D` value has no `=`, or `--process-volumes` lacks `--volume-src` or `--output-path`. radenv-config exits with code 2 on an unknown argument.
 

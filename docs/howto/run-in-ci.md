@@ -88,7 +88,7 @@ Keep the files below as artifacts of the job:
 | `<log-dir>/<test>.tap` | The results of each test, in TAP version 14. |
 | `<log-dir>/<container>.log` | The output of each container. When `docker compose up` fails, radenv writes the container logs, even with `--no-enable-container-logs`. |
 | `<log-dir>/<container>.commands.log` | The output of each `command` action with `detach: true`. |
-| `<log-dir>/<test>.compose-override.yml` | The Compose override file that sets `TEST_LISTENER` for each service. |
+| `<log-dir>/<test>.compose-override.yml` | The Compose override file of the test. See [Output files](../reference/cli.md#output-files). |
 | `multi_server_test.log`, or the file of `-o` | The results of every state of every test. |
 | `<listener-dir>/*.txt.bak` | With `--use-files`, the event lines that each listener file received. |
 
