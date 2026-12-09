@@ -24,6 +24,7 @@ radenv 2 changes the format of test files, and radenv 2 does not run radenv 1 te
 
 - An event is a JSON object that must have a `trigger` field. A check selects events with JSONPath qualifiers, and tests any field of an event with rules. radenv still reads event lines in the radenv 1 format.
 - A check can require a minimum number of events, an exact number with `count: <n>`, no events with `count: 0`, or a range with `minimum` and `maximum`. Without `count`, a check requires at least one event.
+- A rule with one parameter accepts the value of that parameter in place of a map: `pattern: (\w+) request sent.*` means the same as `pattern: {reg_pattern: (\w+) request sent.*}`. This short form works for `pattern`, `regex`, and `code`. radenv-migrate writes the short form.
 - `check_order: ordered` makes radenv check that the first event of each check arrives in the order of the checks.
 - A `bound` state can hold a check with `count: 0`. radenv watches the check for the whole of `verify.timeout`. radenv 1 rejected a `bound` state with a `fail` rule.
 - radenv opens a listener for each service that mounts the listener directory, and passes the name of the listener to the service in `TEST_LISTENER`. When the `linelog` configuration of the service writes to `$ENV{TEST_LISTENER}`, radenv tags each event of the service with `event_source`, which holds the service and the container. A check can select events by `event_source`.

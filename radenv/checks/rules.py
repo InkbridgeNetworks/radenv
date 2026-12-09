@@ -48,6 +48,9 @@ def pattern(reg_pattern: str, logger: logging.Logger) -> Rule:
     """
     Pass when the regular expression matches the whole text of the value.
     """
+    if not isinstance(reg_pattern, str):
+        raise ValueError(f"a regular expression must be text, got "
+                         f"{reg_pattern!r}.  Quote the expression")
     try:
         compiled = re.compile(reg_pattern)
     except re.error as e:
@@ -143,6 +146,8 @@ CONTROL_RULES = {all_pass, any_pass}
 def compile_rule(name: str, params: object, logger: logging.Logger) -> Rule:
     """
     Compile one rule from its name and the parameters in the test file.
+    A rule with one parameter also accepts the value of that parameter in
+    place of a map: `pattern: x` is the same as `pattern: {reg_pattern: x}`.
 
     Raises:
         ValueError: If the rule is unknown, or the parameters do not fit.
@@ -155,9 +160,12 @@ def compile_rule(name: str, params: object, logger: logging.Logger) -> Rule:
         if not isinstance(params, dict) or not params:
             raise ValueError(f"rule {name!r} takes a map of rules")
         return factory(params, logger)
-    if not isinstance(params, dict):
-        raise ValueError(f"rule {name!r} takes a map of parameters")
     accepted = [p for p in inspect.signature(factory).parameters if p != "logger"]
+    if not isinstance(params, dict):
+        if len(accepted) != 1:
+            raise ValueError(f"rule {name!r} takes a map of parameters: "
+                             f"{', '.join(accepted)}")
+        params = {accepted[0]: params}
     unexpected = [p for p in params if p not in accepted]
     missing = [p for p in accepted if p not in params]
     if unexpected or missing:

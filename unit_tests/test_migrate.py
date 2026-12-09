@@ -75,7 +75,7 @@ class MigrateTest(unittest.TestCase):
             "code": {"block": "return True"}}}))[0]["conditions"]
         self.assertEqual(conditions, {"msg": {
             "range": {"minimum": 1, "maximum": 2},
-            "code": {"block": "return True"}}})
+            "code": "return True"}})
 
     def test_fail_becomes_count_zero(self) -> None:
         self.assertEqual(checks(state({"t": {"fail": {"msg": "no"}}})),
@@ -99,7 +99,7 @@ class MigrateTest(unittest.TestCase):
             "pattern": {"reg_pattern": "x"},
             "range": {"minimum": 1, "maximum": 2}}}}))[0]["conditions"]
         self.assertEqual(conditions, {"msg": {"any": {
-            "pattern": {"reg_pattern": "x.*"},
+            "pattern": "x.*",
             "range": {"minimum": 1, "maximum": 2}}}})
 
     def test_repeated_trigger(self) -> None:
@@ -128,7 +128,7 @@ class MigrateTest(unittest.TestCase):
     def test_dump_keeps_order_and_code_blocks(self) -> None:
         text = dump(migrate(state({"t": {"code": {"block": "a = 1\nreturn a"}}})))
         self.assertLess(text.index("timeout"), text.index("states"))
-        self.assertIn("block: |", text)
+        self.assertIn("code: |", text)
         self.assertEqual(yaml.safe_load(text), migrate(
             state({"t": {"code": {"block": "a = 1\nreturn a"}}})))
 

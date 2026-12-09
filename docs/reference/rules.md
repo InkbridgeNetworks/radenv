@@ -17,6 +17,8 @@ Each key under `qualifiers` and `conditions` is a JSONPath into the event, witho
 
 A path can select several values. Every value that the path selects must satisfy every rule of the path. A path that selects no value fails.
 
+`tests/pass-structured-event.yml` is a worked example. The check in the file selects an event with the qualifiers `trigger` and `msg.user`, then tests `msg.user` with `pattern` and `msg.nas_port` with `range`.
+
 ## The forms of a rule
 
 The value of a path is either a regular expression, or a map from rule names to the parameters of each rule:
@@ -30,7 +32,7 @@ conditions:
       maximum: 10
 ```
 
-A regular expression is the same as the `pattern` rule with that expression as `reg_pattern`. `msg.module: sql` is therefore the same as the map below:
+Because a regular expression is the `pattern` rule with that expression as `reg_pattern`, `msg.module: sql` is the same as either map below:
 
 ```
   msg.module:
@@ -38,9 +40,21 @@ A regular expression is the same as the `pattern` rule with that expression as `
       reg_pattern: sql
 ```
 
+```
+  msg.module:
+    pattern: sql
+```
+
+A rule with one parameter accepts the value of that parameter in place of a map, as in `pattern: sql` above. This short form works for `pattern`, `regex`, and `code`, including inside `all` and `any`. A rule with more than one parameter, such as `range`, takes a map of the parameters.
+
 A map that names several rules requires the value to satisfy every rule, the same as `all`.
 
-YAML reads an unquoted number or boolean as a number or a boolean, not as text. A path whose value is a number, for example `msg: 5`, stops radenv with exit code 3. Quote the regular expression instead, for example `msg: "5"`.
+YAML reads an unquoted number or boolean as a number or a boolean, not as text. radenv stops with exit code 3 in two cases:
+
+1. A path has a number or a boolean as the value, for example `msg: 5`.
+2. A `pattern` rule has a number or a boolean as the expression, for example `pattern: 5`.
+
+Quote the regular expression instead, for example `msg: "5"`.
 
 ## Rules
 
