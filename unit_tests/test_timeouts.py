@@ -73,6 +73,7 @@ class TimeoutTest(unittest.IsolatedAsyncioTestCase):
             compose_file=Path(tmp.name, "compose.yml"),
             timeout=0.2,
             listener_dest=Path(tmp.name, "unit.sock"),
+            log_dir=Path(tmp.name),
             detail_level=0,
             loop=loop,
             monitor=FakeMonitor(loop),
