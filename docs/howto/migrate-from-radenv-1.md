@@ -126,7 +126,7 @@ states:
 2. An event that the actions caused, and that arrives after that moment, belongs to the next state. Examples are the completion of a request, or a reply that arrives late.
 3. A check in the next state can then see the event. A `count: 0` check in the next state fails.
 
-Before you change a state to `bound`, add a check for each event that the actions of the state cause, for example the `request_complete` of a request. The state then ends only after the last of those events. Keep `window` for a state whose events you cannot list. On macOS with `--use-files`, a `bound` state runs for the whole of `verify.timeout`, so run the changed test on Linux to see the early end.
+Before you change a state to `bound`, add a check for each event that the actions of the state cause, for example the `request_complete` of a request. The state then ends only after the last of those events. Keep `window` for a state whose events you cannot list.
 
 ## Migrate a Jinja template
 

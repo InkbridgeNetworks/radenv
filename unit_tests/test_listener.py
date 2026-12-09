@@ -26,7 +26,7 @@ import unittest
 from pathlib import Path
 
 from radenv.custom_test import container_name, rename_override
-from radenv.listener import SocketListener, queue_event
+from radenv.listener import SocketListener, queue_event, watch_target
 
 
 class SocketListenerTest(unittest.IsolatedAsyncioTestCase):
@@ -128,6 +128,24 @@ class RenameOverrideTest(unittest.TestCase):
             rename_override("p", {"container_name": "fr",
                                   "network_mode": "host"}),
             {"container_name": "p-fr"})
+
+
+class WatchTargetTest(unittest.TestCase):
+    """
+    watch_target() polls the listener file on macOS, and watches the
+    directory of the file with native events elsewhere.
+    """
+
+    def test_macos_polls_the_file(self) -> None:
+        dest = Path("/tmp/multi-test/t-freeradius.txt")
+        target, options = watch_target(dest, platform="darwin")
+        self.assertEqual(target, dest)
+        self.assertTrue(options["force_polling"])
+
+    def test_linux_watches_the_directory(self) -> None:
+        dest = Path("/tmp/multi-test/t-freeradius.txt")
+        self.assertEqual(watch_target(dest, platform="linux"),
+                         (dest.parent, {}))
 
 
 if __name__ == "__main__":

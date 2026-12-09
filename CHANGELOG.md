@@ -38,6 +38,7 @@ radenv 2 changes the format of test files, and radenv 2 does not run radenv 1 te
 
 ### Fixed
 
+- On macOS, radenv checks each `--use-files` listener file for new lines every 100 milliseconds, because Docker Desktop does not report a write to a file that a container holds open until the container closes the file. A `bound` state on macOS now ends when every check of the state settles, instead of at `verify.timeout`. A test whose late events counted only because the state ran to `verify.timeout` can now fail on macOS. The test already fails on Linux. See [Change a `window` state to `bound`](docs/howto/migrate-from-radenv-1.md#change-a-window-state-to-bound).
 - The `packet_loss` action fails the test when radenv cannot apply the loss. In radenv 1, the test continued without the loss.
 - A `code` action that raises an exception fails the test.
 - The `access_request` action sends the request to the IP address of the target container. In radenv 1, the action sent the request to the host name of the target, which did not resolve for some container names.

@@ -104,7 +104,7 @@ The top-level `timeout` of the test limits the time that all of the states take 
 
 ### macOS and `--use-files`
 
-On macOS, radenv receives the events from a `--use-files` listener only when each state ends. Because of that delay, a `bound` state on macOS runs for the whole of `verify.timeout`. The results of the checks do not change.
+With Docker Desktop on macOS, the host does not receive a file system event when a container writes to a file that the container keeps open, until the container closes the file. The FreeRADIUS `linelog` module writes in this way. Because of that, radenv on macOS checks each `--use-files` listener file for new lines every 100 milliseconds. A `bound` state on macOS ends when every check of the state settles, and does not wait for `verify.timeout`. On Linux, radenv waits for a file system event instead.
 
 ## Order
 

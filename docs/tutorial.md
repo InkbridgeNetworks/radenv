@@ -138,14 +138,18 @@ radenv builds the image of `radius-client`, starts the containers, and waits unt
 
 ## Step 6: Read the results
 
-radenv prints how each state ended, then the result of each check of the state. With `-v`, radenv also lists the events of each check. The output of `state_1` looks like the text below, where `<n>` is the number of `request_sent` events that arrived:
+radenv prints how each state ended, then the result of each check of the state. With `-v`, radenv also lists the events of each check. The output of `state_1` looks like the text below:
 
 ```
-State state_1 ended after 15.0 seconds, at its timeout
-pass-builtin-rules-use-files, state state_1: 1 of 1 check passed
-    request_sent: passed, <n> events
+State state_1 ended after 0.4 seconds, when every check settled
+pass-builtin-rules-use-files, state state_1: 2 of 2 checks passed
+    request_sent: passed, 1 event
         event: {"trigger": "request_sent", "msg": "sql request sent: 5", "event_source": {"service": "freeradius", "container": "pass-builtin-rules-use-files-freeradius-1"}}
+    request_complete: passed, 1 event
+        event: {"trigger": "request_complete", "msg": "sql request complete.", "event_source": {"service": "freeradius", "container": "pass-builtin-rules-use-files-freeradius-1"}}
 ```
+
+Because a `bound` state ends when every check of the state settles, `state_1` ends as soon as both checks pass. `state_2` is a `window` state, and runs for the whole of `verify.timeout`.
 
 The name `pass-builtin-rules-use-files` is the name of the test: the name of the test file, then the name of the environment file.
 
@@ -155,8 +159,9 @@ radenv also writes the results as Test Anything Protocol (TAP) to `logs/pass-bui
 TAP version 14
 1..2
 # Subtest: state_1
-    1..1
+    1..2
     ok 1 - request_sent
+    ok 2 - request_complete
 ok 1 - state_1
 # Subtest: state_2
     1..1
@@ -173,8 +178,6 @@ echo $?
 ```
 
 The exit code is 0 when every check passed. [The command-line reference](reference/cli.md#exit-codes) lists the other exit codes.
-
-On macOS with `--use-files`, each state runs for the whole of `verify.timeout`. Because radenv reads the events of a `--use-files` listener on macOS only when each state ends, `state_1` cannot end early.
 
 ## Step 7: Read a failure
 

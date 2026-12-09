@@ -22,6 +22,7 @@ import asyncio
 from enum import Enum
 import logging
 from pathlib import Path
+import sys
 
 import aiofiles
 from watchfiles import awatch, Change
@@ -222,6 +223,24 @@ class SocketListener(Listener):
             await server.serve_forever()
 
 
+def watch_target(dest: Path, platform: str = sys.platform) -> tuple[Path, dict]:
+    """
+    Return the path to watch for changes to the listener file dest, and the
+    arguments for awatch.
+
+    On macOS, Docker Desktop does not raise a file system event on the host
+    when a container writes to a file that the container holds open, as
+    linelog does, until the container closes the file.  Because of that,
+    the listener polls the file.  Because a poll checks every file under the
+    watched path, the listener polls dest alone and not the directory of
+    dest.  On other platforms, the listener watches the directory with
+    native file system events, to see the file being created and removed.
+    """
+    if platform == "darwin":
+        return dest, {"force_polling": True, "poll_delay_ms": 100}
+    return dest.parent, {}
+
+
 class FileListener(Listener):
     """
     A class to represent a listener that writes incoming messages to a file.
@@ -313,11 +332,9 @@ class FileListener(Listener):
             # matches, which silently drops every change.
             watched_path = self.listener_dest.resolve()
 
-            self.logger.debug(
-                "Starting to watch for changes in %s",
-                self.listener_dest.parent,
-            )
-            async for changes in awatch(self.listener_dest.parent):
+            target, options = watch_target(self.listener_dest)
+            self.logger.debug("Starting to watch for changes in %s", target)
+            async for changes in awatch(target, **options):
                 for change in changes:
                     change_type, change_path = change
 
