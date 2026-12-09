@@ -129,6 +129,26 @@ class RunTestsTest(unittest.IsolatedAsyncioTestCase):
             await self.outcome(ExitCodes.TIMEOUT, RuntimeError("boom")),
             ExitCodes.GENERAL_EXCEPTION)
 
+    async def test_jobs_limits_tests_at_once(self) -> None:
+        running, most = 0, 0
+
+        class CountingTest(FakeTest):
+            async def run(self, log_containers: bool = True) -> ExitCodes:
+                nonlocal running, most
+                running += 1
+                most = max(most, running)
+                try:
+                    return await super().run(log_containers)
+                finally:
+                    running -= 1
+
+        sets = [[CountingTest(ExitCodes.SUCCESS, turns=5) for _ in range(3)]
+                for _ in range(2)]
+        code = await multi_server_test.run_compose_files(sets, jobs=2)
+        self.assertEqual(code, ExitCodes.SUCCESS)
+        self.assertEqual(most, 2)
+        self.assertTrue(all(t.finished for tests in sets for t in tests))
+
     async def test_exception_does_not_stop_other_tests(self) -> None:
         slow = FakeTest(ExitCodes.SUCCESS, turns=50)
         code = await multi_server_test.run_tests(

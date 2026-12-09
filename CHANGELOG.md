@@ -31,6 +31,7 @@ radenv 2 changes the format of test files, and radenv 2 does not run radenv 1 te
 - radenv reports results in Test Anything Protocol (TAP) version 14. radenv writes `<log-dir>/<test>.tap` for each test. With `--tap`, radenv writes the results of the run to standard output.
 - The radenv-migrate command rewrites radenv 1 test files in the radenv 2 format.
 - radenv waits for each container with a healthcheck to report healthy before the first state.
+- The `-j`/`--jobs` option limits how many tests run at once. Without a limit, a large run can make Docker run out of network addresses.
 - The `--setup-timeout` option, and the `environment_timeout` key of a test file, limit the setup of a test. Image builds do not count towards the limit.
 - The `access_request` action reports the reply of the server as the `access_request_reply` event.
 - The `docs/` directory holds a tutorial, how-to guides, a concepts page, and reference pages.
@@ -46,4 +47,5 @@ radenv 2 changes the format of test files, and radenv 2 does not run radenv 1 te
 - `radenv-config -d` sets the data directory. In radenv 1, radenv-config did not recognise `-d`.
 - radenv-config rejects the options that apply only with `--aux-file` when `--aux-file` is not set.
 - radenv-config keeps the networks and the volumes of `fixtures` in the Compose file.
+- An error in one test, for example a failed `docker compose up`, stops only that test. In radenv 1, the error cancelled every other test of the same environment file, and the cancelled tests did not write results.
 - radenv runs every environment file before radenv shuts down. radenv then exits with the highest exit code of all the tests.

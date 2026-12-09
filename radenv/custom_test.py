@@ -567,7 +567,8 @@ class Test:
                 await self.__teardown_test()
             except Exception as cleanup:
                 self.logger.error("Cleanup of test %s failed: %s", self.name, cleanup)
-            # A cancelled test did not fail, so the test writes no results.
+            # A signal stops the run by cancelling the tests.  Because a
+            # cancelled test did not fail, the test writes no results.
             if isinstance(e, Exception):
                 self.stop_reason = self.stop_reason or f"the test stopped: {e}"
                 self.exit_code = ExitCodes.GENERAL_EXCEPTION

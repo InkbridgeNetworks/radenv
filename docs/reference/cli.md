@@ -17,7 +17,7 @@ radenv [options]
 
 From a source checkout, run `python3 -m radenv.multi_server_test [options]`, or `make test-framework -- [options]`, instead of `radenv`.
 
-radenv runs every test file against every environment file, and runs all of the pairs at the same time. Each pair is one test, named `<test>-<environment>` after the stems of the test file name and the environment file name. Each test runs in a separate Docker Compose project, with the name of the test as the project name. For example, `tests/pass-code-rule.yml` and `environments/use-files.yml` run in the project `pass-code-rule-use-files`.
+radenv runs every test file against every environment file, and runs all of the pairs at the same time. With `--jobs N`, radenv runs at most N pairs at a time. Each pair is one test, named `<test>-<environment>` after the stems of the test file name and the environment file name. Each test runs in a separate Docker Compose project, with the name of the test as the project name. For example, `tests/pass-code-rule.yml` and `environments/use-files.yml` run in the project `pass-code-rule-use-files`.
 
 ### Arguments
 
@@ -32,6 +32,7 @@ radenv runs every test file against every environment file, and runs all of the 
 | `--use-files` | off | Read events from files instead of unix sockets. See [Listeners](../howto/write-an-environment.md#listeners). |
 | `--log-dir` | `logs/` | The directory for the log files, the Test Anything Protocol (TAP) files, and the Compose override files. radenv creates the directory. |
 | `--enable-container-logs`, `--no-enable-container-logs` | on | Write the output of each container to `<log-dir>/<container>.log`. When `docker compose up` fails, radenv writes the container logs, even with `--no-enable-container-logs`. |
+| `-j`, `--jobs` | `0` | The most tests that run at once, over all environment files. `0` runs every test at once. A test waits for a free slot before the test starts. The wait does not count towards the setup timeout or the test timeout. See [Run tests at the same time](../howto/run-in-ci.md#run-tests-at-the-same-time). |
 | `--setup-timeout` | `300` | The longest time, in seconds, that the setup of each test may take, not counting image builds. `environment_timeout` in a test file overrides the argument for the test. |
 | `--tap` | off | Write the results of the run to stdout as TAP version 14, and write the other output to stderr. |
 | `--project-name` | `<test>-<environment>` | The Docker Compose project name. Use the argument with one test file and one environment file only. |
@@ -87,7 +88,7 @@ A container that exits with code 0 is not a failure, because FreeRADIUS exits wi
 
 An unknown or malformed argument stops radenv before any test runs, with code 3 and a usage message on stderr.
 
-An error while a test runs, for example a failed `docker compose up`, stops only that test, with exit code 3. The other tests of the run continue, and the TAP file of the stopped test gives the error as the reason.
+An error while a test runs, for example a failed `docker compose up`, stops only that test, with exit code 3. The other tests of the run continue. The stopped test writes a TAP file that states the error as the reason.
 
 When `-t` names a directory, one invalid test file stops the whole run with exit code 3, before any container starts. See [Checks when radenv loads a test file](test-file.md#checks-when-radenv-loads-a-test-file).
 

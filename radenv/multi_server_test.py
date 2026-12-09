@@ -259,22 +259,33 @@ def build_tests(
     return tests
 
 
-async def run_tests(tests: list[Test]) -> int:
+async def run_tests(tests: list[Test],
+                    jobs: asyncio.Semaphore | None = None) -> int:
     """
     Run the tests of one compose file at the same time.  An exception in one
-    test stops only that test, the same as a failed action.
+    test stops only that test.  A failed action also stops only the test of
+    the action.
 
     Args:
         tests (list[Test]): List of Test objects to run.
+        jobs (asyncio.Semaphore | None): Limits how many tests run at once.
+            Every compose file shares the same semaphore, and None means no
+            limit.  A test waits for the semaphore before Test.run() starts.
+            The wait does not count towards the setup timeout or the test
+            timeout.
 
     Returns:
         int: The worst exit code of the tests.  A test that raised counts as
             GENERAL_EXCEPTION.
     """
-    results = await asyncio.gather(
-        *(test.run(enable_container_logs) for test in tests),
-        return_exceptions=True,
-    )
+    async def run_one(test: Test) -> int:
+        if jobs is None:
+            return await test.run(enable_container_logs)
+        async with jobs:
+            return await test.run(enable_container_logs)
+
+    results = await asyncio.gather(*(run_one(test) for test in tests),
+                                   return_exceptions=True)
     codes = []
     for test, result in zip(tests, results):
         if isinstance(result, BaseException):
@@ -290,19 +301,25 @@ async def run_tests(tests: list[Test]) -> int:
     return ExitCodes.worst(codes)
 
 
-async def run_compose_files(test_sets: list[list[Test]]) -> int:
+async def run_compose_files(test_sets: list[list[Test]], jobs: int = 0) -> int:
     """
     Run the tests of each compose file at the same time.  An exception in
     the tests of one compose file does not stop the others.
 
     Args:
         test_sets (list[list[Test]]): The tests of each compose file.
+        jobs (int): The most tests that run at once, over all compose
+            files.  0 means no limit.  Each test has a separate Compose
+            network, and Docker runs out of network addresses when too many
+            tests run at once.
 
     Returns:
         int: The worst exit code of all compose files.
     """
+    limit = asyncio.Semaphore(jobs) if jobs else None
     results = await asyncio.gather(
-        *(run_tests(tests) for tests in test_sets), return_exceptions=True
+        *(run_tests(tests, limit) for tests in test_sets),
+        return_exceptions=True,
     )
     return ExitCodes.worst([
         ExitCodes.GENERAL_EXCEPTION if isinstance(r, BaseException) else r
@@ -385,7 +402,8 @@ def main(
 
         # One task for all compose files, because cleanup_and_shutdown()
         # cancels every other task.
-        test_task = loop.create_task(run_compose_files(test_sets))
+        test_task = loop.create_task(
+            run_compose_files(test_sets, kwargs.get("jobs", 0)))
         test_task.add_done_callback(
             lambda task: asyncio.create_task(cleanup_and_shutdown(task))
         )
@@ -412,6 +430,20 @@ def main(
         return ExitCodes.GENERAL_EXCEPTION
 
     return ExitCodes.worst(codes)
+
+def non_negative_int(text: str) -> int:
+    """
+    Parse a whole number of 0 or more.  Raise argparse.ArgumentTypeError
+    for any other text.
+    """
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, not {text!r}")
+    return value
+
 
 def parse_args(args=None, prog=__package__) -> argparse.Namespace:
     """
@@ -541,6 +573,15 @@ def parse_args(args=None, prog=__package__) -> argparse.Namespace:
         default=False,
         help="Write the results of the run to stdout in TAP version 14, and "
              "write the other output to stderr.",
+    )
+    parser.add_argument(
+        "-j",
+        "--jobs",
+        dest="jobs",
+        type=non_negative_int,
+        default=0,
+        help="The most tests that run at once, over all environment files.  "
+             "0 runs every test at once.  Defaults to 0.",
     )
     parser.add_argument(
         "--setup-timeout",
@@ -682,6 +723,7 @@ def interface() -> None:
                 log_dir=log_dir,
                 setup_timeout=parsed_args.setup_timeout,
                 tap=parsed_args.tap,
+                jobs=parsed_args.jobs,
             )
         else:
             ret = main(
@@ -694,6 +736,7 @@ def interface() -> None:
                 log_dir=log_dir,
                 setup_timeout=parsed_args.setup_timeout,
                 tap=parsed_args.tap,
+                jobs=parsed_args.jobs,
             )
 
     else:
@@ -707,6 +750,7 @@ def interface() -> None:
             log_dir=log_dir,
             setup_timeout=parsed_args.setup_timeout,
             tap=parsed_args.tap,
+            jobs=parsed_args.jobs,
         )
 
     # Return default exit code

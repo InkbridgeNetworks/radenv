@@ -96,6 +96,8 @@ Keep the files below as artifacts of the job:
 
 ## Run tests at the same time
 
-radenv runs every pair of a test and an environment at the same time, each pair in a separate Docker Compose project. Two radenv runs on one Docker host must not run the same pair at the same time, because the two runs would use the same project name. Give one of the runs a different name with `--project-name`, which takes one test file and one environment file only.
+radenv runs every pair of a test and an environment at the same time. Each pair has a separate Docker Compose project with a separate Docker network. When too many pairs run at once, Docker runs out of network addresses. Then `docker compose up` fails with "all predefined address pools have been fully subnetted", and the test of that pair stops with exit code 3. Limit the number of pairs that run at once with `--jobs`, for example `--jobs 8`. A pair waits for a free slot before the pair starts. The wait does not count towards the setup timeout or the test timeout.
+
+Two radenv runs on one Docker host must not run the same pair at the same time, because the two runs would use the same project name. Give one of the runs a different name with `--project-name`, which takes one test file and one environment file only.
 
 Two runs that share a listener directory also share listener names for the same pair. Give each run a separate `--listener-dir`.
