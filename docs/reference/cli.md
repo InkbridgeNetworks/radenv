@@ -87,6 +87,8 @@ A container that exits with code 0 is not a failure, because FreeRADIUS exits wi
 
 An unknown or malformed argument stops radenv before any test runs, with code 3 and a usage message on stderr.
 
+An error while a test runs, for example a failed `docker compose up`, stops only that test, with exit code 3. The other tests of the run continue, and the TAP file of the stopped test gives the error as the reason.
+
 When `-t` names a directory, one invalid test file stops the whole run with exit code 3, before any container starts. See [Checks when radenv loads a test file](test-file.md#checks-when-radenv-loads-a-test-file).
 
 ### `--config`

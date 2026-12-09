@@ -28,6 +28,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from radenv import ExitCodes
 from radenv.custom_test import Test
 from unit_tests.fakes import FakeMonitor
 
@@ -66,6 +67,7 @@ class SetupFailureTest(unittest.IsolatedAsyncioTestCase):
             compose_file=Path(tmp.name, "compose.yml"),
             timeout=5,
             listener_dest=Path(tmp.name, "unit.sock"),
+            log_dir=Path(tmp.name),
             detail_level=0,
             loop=asyncio.get_running_loop(),
             monitor=FakeMonitor(asyncio.get_running_loop()),
@@ -90,6 +92,17 @@ class SetupFailureTest(unittest.IsolatedAsyncioTestCase):
         self.test.listener.start = start
         with self.assertRaisesRegex(RuntimeError, "stopped before it was ready"):
             await self.run_test()
+
+    async def test_error_is_written_to_the_tap_file(self) -> None:
+        async def start() -> None:
+            return
+
+        self.test.listener.start = start
+        with self.assertRaises(RuntimeError):
+            await self.run_test()
+        self.assertTrue(Path(self.test.log_dir, "unit.tap").exists())
+        self.assertIn("the test stopped: Listener on", self.test.stop_reason)
+        self.assertEqual(self.test.exit_code, ExitCodes.GENERAL_EXCEPTION)
 
     async def test_listener_raises(self) -> None:
         error = OSError("bind failed")

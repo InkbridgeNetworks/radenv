@@ -261,44 +261,33 @@ def build_tests(
 
 async def run_tests(tests: list[Test]) -> int:
     """
-    Run the provided tests.
+    Run the tests of one compose file at the same time.  An exception in one
+    test stops only that test, the same as a failed action.
 
     Args:
         tests (list[Test]): List of Test objects to run.
 
     Returns:
-        int: ExitCode based on test results.
+        int: The worst exit code of the tests.  A test that raised counts as
+            GENERAL_EXCEPTION.
     """
-    tasks = []
-    had_exception = False
-    try:
-        async with asyncio.TaskGroup() as tg:
-            for test in tests:
-                tasks.append(tg.create_task(test.run(enable_container_logs)))
-    except* Exception as eg:
-        for e in eg.exceptions:
-            logger.error("An error occurred while running tests: %s", e)
-        logger.info("Tests completed with errors.")
-        had_exception = True
-
-    if had_exception:
-        return ExitCodes.GENERAL_EXCEPTION
-
-    logger.info("All tests completed.")
-
-    # Collect all async test task exit codes and exceptions
-    task_exit_codes = []
-    for task in tasks:
-        if task.cancelled():
-            logger.error("A test task was cancelled: %s", task.get_name())
-            task_exit_codes.append(ExitCodes.GENERAL_EXCEPTION)
-        elif (exc := task.exception()) is not None:
-            logger.error("A test task raised an exception: %s", exc)
-            task_exit_codes.append(ExitCodes.GENERAL_EXCEPTION)
+    results = await asyncio.gather(
+        *(test.run(enable_container_logs) for test in tests),
+        return_exceptions=True,
+    )
+    codes = []
+    for test, result in zip(tests, results):
+        if isinstance(result, BaseException):
+            logger.error("Test %s stopped with an error: %s", test.name, result)
+            codes.append(ExitCodes.GENERAL_EXCEPTION)
         else:
-            task_exit_codes.append(task.result())
+            codes.append(result)
 
-    return ExitCodes.worst(task_exit_codes)
+    if ExitCodes.GENERAL_EXCEPTION in codes:
+        logger.info("Tests completed with errors.")
+    else:
+        logger.info("All tests completed.")
+    return ExitCodes.worst(codes)
 
 
 async def run_compose_files(test_sets: list[list[Test]]) -> int:

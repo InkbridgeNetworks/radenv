@@ -55,6 +55,7 @@ class FakeTest:
         self.outcome = outcome
         self.turns = turns
         self.finished = False
+        self.name = "fake"
 
     async def run(self, log_containers: bool = True) -> ExitCodes:
         """
@@ -127,6 +128,13 @@ class RunTestsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             await self.outcome(ExitCodes.TIMEOUT, RuntimeError("boom")),
             ExitCodes.GENERAL_EXCEPTION)
+
+    async def test_exception_does_not_stop_other_tests(self) -> None:
+        slow = FakeTest(ExitCodes.SUCCESS, turns=50)
+        code = await multi_server_test.run_tests(
+            [FakeTest(RuntimeError("compose up failed")), slow])
+        self.assertTrue(slow.finished)
+        self.assertEqual(code, ExitCodes.GENERAL_EXCEPTION)
 
 
 class MainTest(unittest.TestCase):

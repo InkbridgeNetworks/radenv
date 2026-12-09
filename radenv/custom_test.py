@@ -552,7 +552,8 @@ class Test:
 
         Raises:
             Exception: Any unexpected exception raised during setup, execution, or teardown
-                of the test is propagated to the caller.
+                of the test is propagated to the caller, after the test writes
+                its TAP file with the exception as the reason.
         """
         try:
             await self.__setup_test(log_containers)
@@ -561,11 +562,16 @@ class Test:
             self.stop_reason = str(e)
             self.logger.error("%s", e)
             exit_code = ExitCodes.TIMEOUT
-        except BaseException:
+        except BaseException as e:
             try:
                 await self.__teardown_test()
-            except Exception as e:
-                self.logger.error("Cleanup of test %s failed: %s", self.name, e)
+            except Exception as cleanup:
+                self.logger.error("Cleanup of test %s failed: %s", self.name, cleanup)
+            # A cancelled test did not fail, so the test writes no results.
+            if isinstance(e, Exception):
+                self.stop_reason = self.stop_reason or f"the test stopped: {e}"
+                self.exit_code = ExitCodes.GENERAL_EXCEPTION
+                self.__write_tap()
             raise
 
         await self.__teardown_test()
