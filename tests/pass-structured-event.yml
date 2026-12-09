@@ -1,0 +1,36 @@
+# The server writes each Access-Request as a JSON event:
+#   {"trigger": "access_request_received",
+#    "msg": {"user": "testuser", "nas_port": 0}}
+# The checks select fields of msg with JSONPath paths such as msg.user.
+timeout: 40
+states:
+- name: state_1
+  description: The server reports the fields of the request
+  host:
+    radius-client:
+      actions:
+      - access_request:
+          target: freeradius
+          secret: testing123
+          username: testuser
+          password: testpass
+  verify:
+    timeout: 15
+    timeout_mode: bound
+    checks:
+    - name: request_received
+      qualifiers:
+        trigger: access_request_received
+        msg.user: testuser
+      conditions:
+        msg.user:
+          pattern: test.*
+        msg.nas_port:
+          range:
+            minimum: 0
+            maximum: 0
+    - name: access_accept
+      qualifiers:
+        trigger: access_request_reply
+      conditions:
+        msg: Access-Accept$

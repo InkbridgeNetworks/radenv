@@ -66,8 +66,7 @@ A test is a YAML file that lists states. Open `tests/pass-builtin-rules.yml`. Th
       conditions:
         msg:
           all:
-            pattern:
-              reg_pattern: (\w+) request sent.*
+            pattern: (\w+) request sent.*
             range:
               minimum: 4
               maximum: 10

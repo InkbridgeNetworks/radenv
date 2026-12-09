@@ -117,7 +117,9 @@ def convert_params(where: str, name: str, params: object) -> object:
     Convert the parameters of one radenv 1 rule.
     """
     if name in PATTERN:
-        return {"reg_pattern": whole_match(str((params or {}).get("reg_pattern", "")))}
+        return whole_match(str((params or {}).get("reg_pattern", "")))
+    if name == "code" and isinstance(params, dict) and set(params) == {"block"}:
+        return params["block"]
     if name in ALL | ANY:
         inner: dict = {}
         for inner_name, inner_params in (params or {}).items():
@@ -147,10 +149,10 @@ def add_condition(where: str, conditions: dict, path: str, name: str,
 
 def shorthand(rules: dict) -> object:
     """
-    Write a lone pattern rule in the short form, as a regular expression.
+    Write a lone pattern rule as the regular expression on its own.
     """
     if len(rules) == 1 and set(rules) <= PATTERN:
-        return next(iter(rules.values()))["reg_pattern"]
+        return next(iter(rules.values()))
     return rules
 
 

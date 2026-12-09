@@ -78,6 +78,14 @@ class RuleTest(unittest.TestCase):
         self.assertTrue(either(5))
         self.assertFalse(either(50))
 
+    def test_one_parameter_rule_takes_the_value(self) -> None:
+        both = rule({"all": {"pattern": "\\d+",
+                             "range": {"minimum": 1, "maximum": 9}}})
+        self.assertTrue(both(5))
+        self.assertFalse(both("x"))
+        self.assertTrue(rule({"regex": "a.c"})("abc"))
+        self.assertTrue(rule({"code": "return value == 5"})(5))
+
     def test_errors_at_load_time(self) -> None:
         for spec, message in [
                 ({"nope": {}}, "unknown rule 'nope'"),
@@ -86,6 +94,8 @@ class RuleTest(unittest.TestCase):
                 ("(", "invalid regular expression"),
                 ({"code": {"block": "if"}}, "does not compile"),
                 ({"all": {}}, "takes a map of rules"),
+                ({"range": 5}, "takes a map of parameters: minimum, maximum"),
+                ({"pattern": 5}, "must be text"),
                 (5, "regular expression or a map")]:
             with self.subTest(spec=spec):
                 with self.assertRaisesRegex(ValueError, message):

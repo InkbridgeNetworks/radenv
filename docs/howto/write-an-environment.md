@@ -67,6 +67,14 @@ In a FreeRADIUS trigger, call `%linelog_test_framework()` to write an event to t
 request_sent = %linelog_test_framework("{\"trigger\": \"request_sent\", \"msg\": {\"module\": \"${....:name}\"}}")
 ```
 
+To write an event from a virtual server, call `%linelog_test_framework()` in a section such as `recv Access-Request`. The sample site `data/freeradius/default/sites-available/default` writes an event for each Access-Request with the values of `User-Name` and `NAS-Port`. `tests/pass-structured-event.yml` checks `msg.user` and `msg.nas_port` of the event:
+
+```
+recv Access-Request {
+	%linelog_test_framework("{\"trigger\": \"access_request_received\", \"msg\": {\"user\": \"%{User-Name}\", \"nas_port\": %{NAS-Port}}}")
+	...
+```
+
 [The events reference](../reference/events.md) describes the format of an event line.
 
 ## The test subnet

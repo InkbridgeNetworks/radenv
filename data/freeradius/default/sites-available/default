@@ -724,6 +724,12 @@ server default {
 #
 recv Access-Request {
 	#
+	#  Write the request to radenv as a JSON event, so that
+	#  tests/pass-structured-event.yml can check the fields of msg.
+	#
+	%linelog_test_framework("{\"trigger\": \"access_request_received\", \"msg\": {\"user\": \"%{User-Name}\", \"nas_port\": %{NAS-Port}}}")
+
+	#
 	#  Take a `User-Name`, and perform some checks on it, for
 	#  spaces and other invalid characters. If the `User-Name`
 	#  is invalid, reject the request.
